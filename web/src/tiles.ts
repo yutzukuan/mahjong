@@ -7,10 +7,27 @@ const FLOWERS = ["春", "夏", "秋", "冬", "梅", "蘭", "竹", "菊"];
 export const SEAT_LABEL = ["你", "下家", "對家", "上家"];
 export const WINDS = ["東", "南", "西", "北"];
 
+export const A_CHI_LOW = 34;
+export const A_CHI_MID = 35;
+export const A_CHI_HIGH = 36;
+export const A_PON = 37;
+export const A_KONG_OPEN = 38;
+export const A_KONG_ADD = 39;
+export const A_KONG_CLOSED = 40;
 export const A_WIN = 41;
+export const A_PASS = 42;
+
 export const ACTION_LABEL: Record<number, string> = {
   34: "吃", 35: "吃", 36: "吃", 37: "碰", 38: "槓", 39: "加槓", 40: "暗槓", 41: "胡", 42: "過",
 };
+
+export const isChi = (a: number) => a >= A_CHI_LOW && a <= A_CHI_HIGH;
+
+/** 吃 t 時組成的順子，與 core/env.py 的 chi_tiles 相同 */
+export function chiTiles(action: number, t: number): number[] {
+  const start = t - (action - A_CHI_LOW);
+  return [start, start + 1, start + 2];
+}
 
 export type TileKind = "man" | "pin" | "sou" | "honor" | "flower";
 

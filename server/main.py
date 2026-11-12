@@ -41,6 +41,8 @@ def public_event(ev: dict, viewer: int) -> dict:
     """把 log 事件轉成 viewer 能看的版本：別家摸到什麼牌要藏起來。"""
     if ev["type"] == "draw" and ev["seat"] != viewer:
         return {"type": "draw", "seat": ev["seat"]}
+    if ev["type"] == "kong_closed" and ev["seat"] != viewer:
+        return {"type": "kong_closed", "seat": ev["seat"]}
     return ev
 
 

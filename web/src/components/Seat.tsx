@@ -33,7 +33,11 @@ export function Seat({ position, label, wind, isDealer, isTurn, handSize, flower
           {melds.map((m, i) => (
             <span className="meld" key={`m${i}`}>
               {(m.tiles ?? [-1, -1, -1, -1]).map((t, j) =>
-                t < 0 ? <Tile key={j} back size="sm" /> : <Tile key={j} id={t} size="sm" />,
+                t < 0 || (m.type === "kong_closed" && (j === 0 || j === 3)) ? (
+                  <Tile key={j} back size="sm" />
+                ) : (
+                  <Tile key={j} id={t} size="sm" />
+                ),
               )}
             </span>
           ))}

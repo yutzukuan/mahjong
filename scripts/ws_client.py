@@ -11,7 +11,10 @@ import sys
 
 import websockets
 
-from core.env import A_WIN
+from core.env import (
+    A_CHI_HIGH, A_CHI_LOW, A_CHI_MID, A_KONG_ADD, A_KONG_CLOSED, A_KONG_OPEN,
+    A_PASS, A_PON, A_WIN, chi_tiles,
+)
 from core.tiles import tile_name
 
 SEAT_LABEL = ["你", "下家", "對家", "上家"]
@@ -47,7 +50,38 @@ def describe(ev: dict) -> str | None:
         return f"{who} 打出 {tile_name(ev['tile'])}"
     if ev["type"] == "flower":
         return f"{who} 補花 {tile_name(ev['tile'])}"
+    if ev["type"] in ("chi", "pon", "kong_open"):
+        verb = {"chi": "吃", "pon": "碰", "kong_open": "槓"}[ev["type"]]
+        return f"{who} {verb} {SEAT_LABEL[ev['from']]}的 {tile_name(ev['tile'])}"
+    if ev["type"] in ("kong_closed", "kong_add"):
+        return f"{who} {'暗槓' if ev['type'] == 'kong_closed' else '加槓'}"
     return None
+
+
+async def respond(st: dict, legal: set[int]) -> int:
+    """別家打牌、輪到你決定吃碰槓胡。"""
+    t, frm = st["pending"]["tile"], st["pending"]["from"]
+    opts = {"n": A_PASS}
+    if A_WIN in legal:
+        opts["h"] = A_WIN
+    if A_PON in legal:
+        opts["p"] = A_PON
+    if A_KONG_OPEN in legal:
+        opts["k"] = A_KONG_OPEN
+    for i, a in enumerate((A_CHI_LOW, A_CHI_MID, A_CHI_HIGH), 1):
+        if a in legal:
+            opts[f"c{i}"] = a
+    names = {A_PASS: "過", A_WIN: "胡", A_PON: "碰", A_KONG_OPEN: "槓"}
+    desc = []
+    for key, a in opts.items():
+        label = names.get(a) or "吃 " + "".join(tile_name(x) for x in chi_tiles(a, t))
+        desc.append(f"[{key}]{label}")
+    print(f"\n{SEAT_LABEL[frm]} 打出 {tile_name(t)}　" + "  ".join(desc))
+    while True:
+        s = await ask("選擇：")
+        if s in opts:
+            return opts[s]
+        print("輸入不正確，再試一次")
 
 
 async def ask(prompt: str) -> str:
@@ -65,13 +99,19 @@ async def main(url: str) -> None:
                         print(line)
                 if not msg["your_turn"]:
                     continue
-                hand = render(msg["state"])
                 legal = set(msg["legal"])
+                if msg["state"]["phase"] == "response":
+                    action = await respond(msg["state"], legal)
+                    await ws.send(json.dumps({"type": "action", "action": action}))
+                    continue
+                hand = render(msg["state"])
+                extra = {"h": (A_WIN, "自摸"), "g": (A_KONG_CLOSED, "暗槓"), "a": (A_KONG_ADD, "加槓")}
+                extra = {k: v for k, v in extra.items() if v[0] in legal}
                 while True:
-                    hint = "，輸入 h 自摸" if A_WIN in legal else ""
+                    hint = "".join(f"，{k} {v[1]}" for k, v in extra.items())
                     s = await ask(f"打哪張？輸入編號{hint}：")
-                    if s == "h" and A_WIN in legal:
-                        action = A_WIN
+                    if s in extra:
+                        action = extra[s][0]
                         break
                     if s.isdigit() and int(s) < len(hand) and hand[int(s)] in legal:
                         action = hand[int(s)]
@@ -83,6 +123,8 @@ async def main(url: str) -> None:
                 print("\n" + "#" * 60)
                 if r["winner"] is None:
                     print("流局")
+                elif r["reason"] == "ron":
+                    print(f"{SEAT_LABEL[r['winner']]} 胡 {SEAT_LABEL[r['loser']]}的 {tile_name(r['winning_tile'])}")
                 else:
                     print(f"{SEAT_LABEL[r['winner']]} 自摸 {tile_name(r['winning_tile'])}")
                 for s, h in enumerate(msg["state"]["all_hands"]):

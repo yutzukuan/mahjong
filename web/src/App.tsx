@@ -1,11 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
+import { ClaimBar } from "./components/ClaimBar";
 import { GameOver } from "./components/GameOver";
 import { Hand, arrangeHand } from "./components/Hand";
 import { Pond } from "./components/Pond";
 import { Seat } from "./components/Seat";
 import { SidePanel } from "./components/SidePanel";
 import { Tile } from "./components/Tile";
-import { ACTION_LABEL, A_WIN, SEAT_LABEL, WINDS, roundOf, seatWind, tileName } from "./tiles";
+import {
+  A_KONG_ADD,
+  A_KONG_CLOSED,
+  A_PASS,
+  A_WIN,
+  SEAT_LABEL,
+  WINDS,
+  roundOf,
+  seatWind,
+  tileName,
+} from "./tiles";
 import { WS_URL, useMahjong } from "./useMahjong";
 
 const ME = 0;
@@ -23,13 +34,20 @@ export default function App() {
     () => slots.map((s, i) => (yourTurn && legalSet.has(s.tile) ? i : -1)).filter((i) => i >= 0),
     [slots, yourTurn, legalSet],
   );
-  const specialActions = legal.filter((a) => a >= 34);
+  const responding = !!(state && state.phase === "response" && yourTurn && state.pending);
+  // 自己摸牌時可以宣告的動作（打牌以外）
+  const turnActions = state?.phase === "discard" ? legal.filter((a) => [A_WIN, A_KONG_CLOSED, A_KONG_ADD].includes(a)) : [];
 
   // 換人或手牌變動就取消選取
   useEffect(() => setSelected(null), [state]);
 
+  // 最新一張打出的牌；如果它已經被吃碰槓胡拿走，就不標示
   const lastDiscardSeat = useMemo(() => {
-    for (let i = events.length - 1; i >= 0; i--) if (events[i].type === "discard") return events[i].seat ?? null;
+    for (let i = events.length - 1; i >= 0; i--) {
+      const t = events[i].type;
+      if (["chi", "pon", "kong_open", "ron"].includes(t)) return null;
+      if (t === "discard") return events[i].seat ?? null;
+    }
     return null;
   }, [events]);
 
@@ -43,6 +61,18 @@ export default function App() {
   };
 
   // 鍵盤：左右鍵選牌，Enter 或空白鍵打出
+  useEffect(() => {
+    if (!responding) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        sendAction(A_PASS);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [responding, sendAction]);
+
   useEffect(() => {
     if (!yourTurn || playable.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
@@ -67,9 +97,11 @@ export default function App() {
   let statusLine = "";
   if (state) {
     if (state.phase === "end") statusLine = "本局結束";
+    else if (responding) statusLine = "要吃碰槓胡嗎？不要的話按「過」或 Esc";
     else if (yourTurn)
       statusLine =
         selected === null ? "輪到你出牌，點一張牌選取" : `再點一次打出${tileName(slots[selected].tile)}，或按 Enter`;
+    else if (state.phase === "response") statusLine = "等其他家決定要不要吃碰";
     else if (state.current !== null && state.current !== ME) statusLine = `${SEAT_LABEL[state.current]}出牌中`;
   }
 
@@ -116,29 +148,40 @@ export default function App() {
                   {statusLine}
                 </span>
                 <span className="self__extras">
-                  {state.melds[ME].map((m, i) => (
-                    <span className="meld" key={i}>
-                      {(m.tiles ?? []).map((t, j) => (
-                        <Tile key={j} id={t} size="sm" />
-                      ))}
-                    </span>
-                  ))}
                   {state.flowers[ME].map((f) => (
                     <Tile key={f} id={f} size="sm" />
                   ))}
                 </span>
               </div>
+              {responding && state.pending && (
+                <ClaimBar tile={state.pending.tile} from={state.pending.from} legal={legal} onAction={sendAction} />
+              )}
               <div className="self__row">
-                <Hand slots={slots} legal={legalSet} active={yourTurn} selected={selected} onTileClick={clickTile} />
+                <Hand slots={slots} legal={legalSet} active={yourTurn && !responding} selected={selected} onTileClick={clickTile} />
+                {state.melds[ME].length > 0 && (
+                  <div className="self__melds" aria-label="你的副露">
+                    {state.melds[ME].map((m, i) => (
+                      <span className="meld" key={i}>
+                        {(m.tiles ?? []).map((t, j) =>
+                          m.type === "kong_closed" && (j === 0 || j === 3) ? (
+                            <Tile key={j} back size="md" />
+                          ) : (
+                            <Tile key={j} id={t} size="md" recent={m.called === t && j === m.tiles!.indexOf(t)} />
+                          ),
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div className="self__actions">
-                  {specialActions.map((a) => (
+                  {turnActions.map((a) => (
                     <button
                       key={a}
                       type="button"
-                      className={`btn ${a === A_WIN ? "btn--primary" : ""}`}
+                      className={`btn ${a === A_WIN ? "btn--primary" : "btn--claim"}`}
                       onClick={() => sendAction(a)}
                     >
-                      {a === A_WIN && state.phase === "discard" ? "自摸" : ACTION_LABEL[a]}
+                      {a === A_WIN ? "自摸" : a === A_KONG_CLOSED ? "暗槓" : "加槓"}
                     </button>
                   ))}
                 </div>

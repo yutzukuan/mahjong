@@ -208,6 +208,24 @@ button.tile { cursor: pointer; transition: transform 120ms ease; }
 .self__extras { display: flex; gap: 4px; margin-left: auto; }
 .self__row { display: flex; align-items: flex-end; gap: 16px; justify-content: center; }
 .self__actions { display: flex; flex-direction: column; gap: 8px; min-width: 72px; padding-bottom: 18px; }
+.self__melds { display: flex; gap: 10px; padding-bottom: 22px; }
+.self__melds .meld { gap: 1px; }
+
+.claim {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 10px 16px;
+  margin: 0 auto;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--gold);
+}
+.claim__what { display: inline-flex; align-items: center; gap: 10px; font-weight: 500; }
+.claim__buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.claim__chi { display: inline-flex; gap: 1px; margin-left: 8px; vertical-align: middle; }
+.btn.btn--claim { background: var(--ivory); color: var(--ink); border-color: var(--ivory-edge); display: inline-flex; align-items: center; }
 .self__error { margin: 0; color: #ffcdc7; font-size: 13px; }
 
 .rack { display: flex; flex-direction: column; align-items: stretch; padding-top: 18px; }

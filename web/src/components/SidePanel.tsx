@@ -11,10 +11,25 @@ function describe(ev: GameEvent): string | null {
     case "flower":
       return `${who}補花 ${tileName(ev.tile!)}`;
     case "draw":
-      return ev.tile !== undefined ? `你摸到 ${tileName(ev.tile)}` : null;
+      if (ev.tile === undefined) return ev.replacement ? `${who}補一張牌` : null;
+      return `你${ev.replacement ? "補摸到" : "摸到"} ${tileName(ev.tile)}`;
+    case "chi":
+    case "pon":
+    case "kong_open": {
+      const verb = { chi: "吃", pon: "碰", kong_open: "槓" }[ev.type];
+      return `${who}${verb}${SEAT_LABEL[ev.from!]}的 ${tileName(ev.tile!)}`;
+    }
+    case "kong_add":
+      return `${who}加槓 ${tileName(ev.tile!)}`;
+    case "kong_closed":
+      return ev.tile !== undefined ? `${who}暗槓 ${tileName(ev.tile)}` : `${who}暗槓`;
+    case "ron":
+      return null; // 由 end 事件描述
     case "end":
       if (ev.winner === null || ev.winner === undefined) return "流局";
-      return `${SEAT_LABEL[ev.winner]}${ev.reason === "ron" ? "胡" : "自摸"} ${tileName(ev.winning_tile!)}`;
+      if (ev.reason === "ron")
+        return `${SEAT_LABEL[ev.winner]}胡${SEAT_LABEL[ev.loser!]}的 ${tileName(ev.winning_tile!)}`;
+      return `${SEAT_LABEL[ev.winner]}自摸 ${tileName(ev.winning_tile!)}`;
     default:
       return null;
   }

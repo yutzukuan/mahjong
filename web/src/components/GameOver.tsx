@@ -16,7 +16,9 @@ export function GameOver({ result, state, onNewGame }: Props) {
   const headline =
     result.winner === null
       ? "流局"
-      : `${SEAT_LABEL[result.winner]}${result.reason === "ron" ? "胡" : "自摸"} ${tileName(result.winning_tile!)}`;
+      : result.reason === "ron"
+        ? `${SEAT_LABEL[result.winner]}胡${SEAT_LABEL[result.loser!]}的 ${tileName(result.winning_tile!)}`
+        : `${SEAT_LABEL[result.winner]}自摸 ${tileName(result.winning_tile!)}`;
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="go-title">
@@ -30,6 +32,13 @@ export function GameOver({ result, state, onNewGame }: Props) {
               <span className="result__tiles">
                 {hand.map((t, i) => (
                   <Tile key={i} id={t} size="sm" />
+                ))}
+                {state.melds[seat].map((m, i) => (
+                  <span className="meld" key={`m${i}`}>
+                    {(m.tiles ?? []).map((t, j) => (
+                      <Tile key={j} id={t} size="sm" />
+                    ))}
+                  </span>
                 ))}
                 {state.flowers[seat].map((f) => (
                   <Tile key={`f${f}`} id={f} size="sm" />

@@ -30,9 +30,18 @@ def print_log(env: MahjongEnv) -> None:
         if t in ("draw", "discard", "flower"):
             verb = {"draw": "摸", "discard": "打", "flower": "補花"}[t]
             print(f"{SEAT_NAMES[ev['seat']]} {verb} {tile_name(ev['tile'])}")
+        elif t in ("chi", "pon", "kong_open"):
+            verb = {"chi": "吃", "pon": "碰", "kong_open": "槓"}[t]
+            tiles = " ".join(tile_name(x) for x in ev["tiles"])
+            print(f"{SEAT_NAMES[ev['seat']]} {verb} {SEAT_NAMES[ev['from']]}的 {tile_name(ev['tile'])}（{tiles}）")
+        elif t in ("kong_closed", "kong_add"):
+            verb = {"kong_closed": "暗槓", "kong_add": "加槓"}[t]
+            print(f"{SEAT_NAMES[ev['seat']]} {verb} {tile_name(ev['tile'])}")
         elif t == "end":
             if ev["winner"] is None:
                 print("== 流局 ==")
+            elif ev["reason"] == "ron":
+                print(f"== {SEAT_NAMES[ev['winner']]} 胡 {SEAT_NAMES[ev['loser']]}的 {tile_name(ev['winning_tile'])} ==")
             else:
                 print(f"== {SEAT_NAMES[ev['winner']]} 自摸 {tile_name(ev['winning_tile'])} ==")
 
@@ -62,7 +71,7 @@ def main() -> None:
 
     print(f"\n{args.games} 局，{dt:.2f} 秒（{args.games / dt:.0f} 局/秒）")
     print(f"結束原因：{dict(reasons)}")
-    print(f"各家自摸次數：{dict(sorted(winners.items()))}")
+    print(f"各家胡牌次數：{dict(sorted(winners.items()))}")
     print(f"平均巡數：{sum(turns) / len(turns):.1f}")
 
 
