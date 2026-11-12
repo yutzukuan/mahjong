@@ -1,0 +1,170 @@
+import { useEffect, useMemo, useState } from "react";
+import { GameOver } from "./components/GameOver";
+import { Hand, arrangeHand } from "./components/Hand";
+import { Pond } from "./components/Pond";
+import { Seat } from "./components/Seat";
+import { SidePanel } from "./components/SidePanel";
+import { Tile } from "./components/Tile";
+import { ACTION_LABEL, A_WIN, SEAT_LABEL, WINDS, roundOf, seatWind, tileName } from "./tiles";
+import { WS_URL, useMahjong } from "./useMahjong";
+
+const ME = 0;
+const RIGHT = 1;
+const TOP = 2;
+const LEFT = 3;
+
+export default function App() {
+  const { status, state, legal, yourTurn, events, result, error, sendAction, newGame, reconnect } = useMahjong();
+  const [selected, setSelected] = useState<number | null>(null);
+
+  const slots = useMemo(() => (state ? arrangeHand(state.hand, state.last_drawn) : []), [state]);
+  const legalSet = useMemo(() => new Set(legal), [legal]);
+  const playable = useMemo(
+    () => slots.map((s, i) => (yourTurn && legalSet.has(s.tile) ? i : -1)).filter((i) => i >= 0),
+    [slots, yourTurn, legalSet],
+  );
+  const specialActions = legal.filter((a) => a >= 34);
+
+  // 換人或手牌變動就取消選取
+  useEffect(() => setSelected(null), [state]);
+
+  const lastDiscardSeat = useMemo(() => {
+    for (let i = events.length - 1; i >= 0; i--) if (events[i].type === "discard") return events[i].seat ?? null;
+    return null;
+  }, [events]);
+
+  const clickTile = (i: number) => {
+    if (selected === i) {
+      sendAction(slots[i].tile);
+      setSelected(null);
+    } else {
+      setSelected(i);
+    }
+  };
+
+  // 鍵盤：左右鍵選牌，Enter 或空白鍵打出
+  useEffect(() => {
+    if (!yourTurn || playable.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        const pos = selected === null ? -1 : playable.indexOf(selected);
+        const next =
+          e.key === "ArrowRight"
+            ? playable[(pos + 1) % playable.length]
+            : playable[(pos - 1 + playable.length) % playable.length];
+        setSelected(next);
+      } else if ((e.key === "Enter" || e.key === " ") && selected !== null) {
+        e.preventDefault();
+        sendAction(slots[selected].tile);
+        setSelected(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [yourTurn, playable, selected, slots, sendAction]);
+
+  let statusLine = "";
+  if (state) {
+    if (state.phase === "end") statusLine = "本局結束";
+    else if (yourTurn)
+      statusLine =
+        selected === null ? "輪到你出牌，點一張牌選取" : `再點一次打出${tileName(slots[selected].tile)}，或按 Enter`;
+    else if (state.current !== null && state.current !== ME) statusLine = `${SEAT_LABEL[state.current]}出牌中`;
+  }
+
+  const seatProps = (seat: number) =>
+    state && {
+      label: SEAT_LABEL[seat],
+      wind: seatWind(seat, state.dealer),
+      isDealer: state.dealer === seat,
+      isTurn: state.current === seat,
+      handSize: state.hand_sizes[seat],
+      flowers: state.flowers[seat],
+      melds: state.melds[seat],
+      revealed: state.all_hands ? state.all_hands[seat] : null,
+    };
+
+  return (
+    <div className="app">
+      <main className="table">
+        {state ? (
+          <>
+            <Seat position="top" {...seatProps(TOP)!} />
+            <Seat position="left" {...seatProps(LEFT)!} />
+            <Seat position="right" {...seatProps(RIGHT)!} />
+
+            <div className="center">
+              <Pond position="top" tiles={state.discards[TOP]} highlightLast={lastDiscardSeat === TOP} />
+              <Pond position="left" tiles={state.discards[LEFT]} highlightLast={lastDiscardSeat === LEFT} />
+              <div className="center__info">
+                <span className="center__round">{WINDS[state.round_wind - 27]}風局</span>
+                <span>剩 {state.live_remaining} 張</span>
+                <span>第 {roundOf(state.turn)} 巡</span>
+              </div>
+              <Pond position="right" tiles={state.discards[RIGHT]} highlightLast={lastDiscardSeat === RIGHT} />
+              <Pond position="bottom" tiles={state.discards[ME]} highlightLast={lastDiscardSeat === ME} />
+            </div>
+
+            <section className={`self${state.current === ME ? " is-turn" : ""}`} aria-label="你">
+              <div className="self__bar">
+                <span className="self__name">
+                  你 <span className="seat__wind">{seatWind(ME, state.dealer)}</span>
+                  {state.dealer === ME && <span className="seat__dealer">莊</span>}
+                </span>
+                <span className="self__status" aria-live="polite">
+                  {statusLine}
+                </span>
+                <span className="self__extras">
+                  {state.melds[ME].map((m, i) => (
+                    <span className="meld" key={i}>
+                      {(m.tiles ?? []).map((t, j) => (
+                        <Tile key={j} id={t} size="sm" />
+                      ))}
+                    </span>
+                  ))}
+                  {state.flowers[ME].map((f) => (
+                    <Tile key={f} id={f} size="sm" />
+                  ))}
+                </span>
+              </div>
+              <div className="self__row">
+                <Hand slots={slots} legal={legalSet} active={yourTurn} selected={selected} onTileClick={clickTile} />
+                <div className="self__actions">
+                  {specialActions.map((a) => (
+                    <button
+                      key={a}
+                      type="button"
+                      className={`btn ${a === A_WIN ? "btn--primary" : ""}`}
+                      onClick={() => sendAction(a)}
+                    >
+                      {a === A_WIN && state.phase === "discard" ? "自摸" : ACTION_LABEL[a]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {error && <p className="self__error">{error}</p>}
+            </section>
+          </>
+        ) : (
+          <p className="table__empty">{status === "connecting" ? "連線中…" : ""}</p>
+        )}
+      </main>
+
+      <SidePanel events={events} selectedTile={selected !== null && slots[selected] ? slots[selected].tile : null} />
+
+      {result && <GameOver result={result.result} state={result.state} onNewGame={newGame} />}
+
+      {status === "closed" && (
+        <div className="banner" role="alert">
+          <p>
+            連不到 {WS_URL}。先在另一個終端機執行 <code>uvicorn server.main:app --reload</code>，再按重新連線。
+          </p>
+          <button type="button" className="btn btn--primary" onClick={reconnect}>
+            重新連線
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
