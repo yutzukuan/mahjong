@@ -49,7 +49,66 @@ export interface GameEvent {
   winning_tile?: number | null;
 }
 
+/** [牌 id, 剩幾張] */
+export type Ukeire = [number, number];
+
+export interface DiscardOption {
+  tile: number;
+  shanten: number; // 打完這張的向聽數，0 是聽牌
+  ukeire: Ukeire[];
+  ukeire_count: number;
+  best: boolean;
+  note: string; // 和推薦比的差別，例如「比推薦少 7 張進張」
+}
+
+export interface ClaimOption {
+  action: number;
+  label: string;
+  meld: number[];
+  discard: number | null;
+  shanten: number;
+  ukeire: Ukeire[];
+  ukeire_count: number;
+}
+
+export interface Evaluation {
+  shanten: number;
+  ukeire: Ukeire[];
+  ukeire_count: number;
+}
+
+export type Advice =
+  | {
+      kind: "discard";
+      action: number;
+      explain: string;
+      shanten: number;
+      options: DiscardOption[];
+      best_tiles: number[];
+    }
+  | {
+      kind: "response";
+      action: number;
+      explain: string;
+      tile: number;
+      pass: Evaluation;
+      claims: ClaimOption[];
+    };
+
+/** 玩家做的一個決定，以及當時的建議；覆盤和「先猜」模式用 */
+export interface Decision {
+  advice: Advice;
+  action: number;
+}
+
 export type ServerMsg =
-  | { type: "state"; state: GameState; legal: number[]; your_turn: boolean; events: GameEvent[] }
+  | {
+      type: "state";
+      state: GameState;
+      legal: number[];
+      your_turn: boolean;
+      advice: Advice | null;
+      events: GameEvent[];
+    }
   | { type: "game_over"; result: GameResult; state: GameState }
   | { type: "error"; message: string };

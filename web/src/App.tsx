@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { AdvicePanel } from "./components/AdvicePanel";
 import { ClaimBar } from "./components/ClaimBar";
 import { GameOver } from "./components/GameOver";
 import { Hand, arrangeHand } from "./components/Hand";
@@ -17,6 +18,7 @@ import {
   seatWind,
   tileName,
 } from "./tiles";
+import { type HintMode, loadHintMode, saveHintMode } from "./hint";
 import { WS_URL, useMahjong } from "./useMahjong";
 
 const ME = 0;
@@ -25,8 +27,23 @@ const TOP = 2;
 const LEFT = 3;
 
 export default function App() {
-  const { status, state, legal, yourTurn, events, result, error, sendAction, newGame, reconnect } = useMahjong();
+  const { status, state, legal, yourTurn, events, result, error, advice, decisions, sendAction, newGame, reconnect } =
+    useMahjong();
   const [selected, setSelected] = useState<number | null>(null);
+  const [mode, setMode] = useState<HintMode>(loadHintMode);
+  const changeMode = (m: HintMode) => {
+    setMode(m);
+    saveHintMode(m);
+  };
+  const showHint = mode === "hint" && advice !== null;
+
+  // 手牌下方的提示點：只標推薦的牌，其他牌的差別看右側表格
+  const hints = useMemo(() => {
+    const m = new Map<number, "good" | "worse">();
+    if (!showHint || advice.kind !== "discard" || advice.action >= 34) return m;
+    for (const o of advice.options) if (o.best) m.set(o.tile, "good");
+    return m;
+  }, [showHint, advice]);
 
   const slots = useMemo(() => (state ? arrangeHand(state.hand, state.last_drawn) : []), [state]);
   const legalSet = useMemo(() => new Set(legal), [legal]);
@@ -154,10 +171,23 @@ export default function App() {
                 </span>
               </div>
               {responding && state.pending && (
-                <ClaimBar tile={state.pending.tile} from={state.pending.from} legal={legal} onAction={sendAction} />
+                <ClaimBar
+                  tile={state.pending.tile}
+                  from={state.pending.from}
+                  legal={legal}
+                  advised={showHint ? advice.action : null}
+                  onAction={sendAction}
+                />
               )}
               <div className="self__row">
-                <Hand slots={slots} legal={legalSet} active={yourTurn && !responding} selected={selected} onTileClick={clickTile} />
+                <Hand
+                  slots={slots}
+                  legal={legalSet}
+                  active={yourTurn && !responding}
+                  selected={selected}
+                  hints={hints}
+                  onTileClick={clickTile}
+                />
                 {state.melds[ME].length > 0 && (
                   <div className="self__melds" aria-label="你的副露">
                     {state.melds[ME].map((m, i) => (
@@ -178,9 +208,12 @@ export default function App() {
                     <button
                       key={a}
                       type="button"
-                      className={`btn ${a === A_WIN ? "btn--primary" : "btn--claim"}`}
+                      className={`btn ${a === A_WIN ? "btn--primary" : "btn--claim"}${
+                        showHint && advice.action === a ? " is-advised" : ""
+                      }`}
                       onClick={() => sendAction(a)}
                     >
+                      {showHint && advice.action === a && <span className="advised-tag">建議</span>}
                       {a === A_WIN ? "自摸" : a === A_KONG_CLOSED ? "暗槓" : "加槓"}
                     </button>
                   ))}
@@ -194,7 +227,15 @@ export default function App() {
         )}
       </main>
 
-      <SidePanel events={events} selectedTile={selected !== null && slots[selected] ? slots[selected].tile : null} />
+      <SidePanel events={events}>
+        <AdvicePanel
+          mode={mode}
+          onMode={changeMode}
+          advice={advice}
+          lastDecision={decisions.length ? decisions[decisions.length - 1] : null}
+          selectedTile={selected !== null && slots[selected] ? slots[selected].tile : null}
+        />
+      </SidePanel>
 
       {result && <GameOver result={result.result} state={result.state} onNewGame={newGame} />}
 

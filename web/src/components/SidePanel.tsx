@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { GameEvent } from "../types";
 import { SEAT_LABEL, tileName } from "../tiles";
 
@@ -37,10 +38,10 @@ function describe(ev: GameEvent): string | null {
 
 interface Props {
   events: GameEvent[];
-  selectedTile: number | null;
+  children: ReactNode; // 出牌建議區塊
 }
 
-export function SidePanel({ events, selectedTile }: Props) {
+export function SidePanel({ events, children }: Props) {
   const lines = events
     .map(describe)
     .filter((s): s is string => s !== null)
@@ -48,15 +49,7 @@ export function SidePanel({ events, selectedTile }: Props) {
 
   return (
     <aside className="panel">
-      <section className="panel__hint" aria-label="出牌建議">
-        <h2>出牌建議</h2>
-        {selectedTile !== null ? (
-          <p className="panel__selected">已選 {tileName(selectedTile)}</p>
-        ) : (
-          <p className="panel__muted">選一張牌看它的分析。</p>
-        )}
-        <p className="panel__muted">推薦功能開啟後，這裡會比較每張牌打出後的向聽數與進張數。</p>
-      </section>
+      {children}
       <section className="panel__log" aria-label="對局紀錄">
         <h2>對局紀錄</h2>
         <ol>

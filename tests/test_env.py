@@ -93,6 +93,10 @@ def test_websocket_plays_full_game(monkeypatch):
                 assert msg["state"]["all_hands"] is not None
                 assert "discard" in seen, "前端收不到打牌事件"
                 return
+            if msg["type"] == "state":
+                assert (msg["advice"] is not None) == msg["your_turn"]
+                if msg["your_turn"]:
+                    assert msg["advice"]["action"] in msg["legal"]
             for ev in msg.get("events", []):
                 seen.add(ev["type"])
                 if ev["type"] == "draw" and ev["seat"] != 0:

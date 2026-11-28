@@ -6,11 +6,12 @@ interface Props {
   tile: number;
   from: number;
   legal: number[];
+  advised: number | null; // 提示模式下建議的動作；不提示時是 null
   onAction: (a: number) => void;
 }
 
 /** 別家打牌、你可以吃碰槓胡時出現 */
-export function ClaimBar({ tile, from, legal, onAction }: Props) {
+export function ClaimBar({ tile, from, legal, advised, onAction }: Props) {
   const passRef = useRef<HTMLButtonElement>(null);
   useEffect(() => passRef.current?.focus(), [tile, from]);
 
@@ -27,9 +28,10 @@ export function ClaimBar({ tile, from, legal, onAction }: Props) {
           <button
             key={a}
             type="button"
-            className={`btn ${a === A_WIN ? "btn--primary" : "btn--claim"}`}
+            className={`btn ${a === A_WIN ? "btn--primary" : "btn--claim"}${advised === a ? " is-advised" : ""}`}
             onClick={() => onAction(a)}
           >
+            {advised === a && <span className="advised-tag">建議</span>}
             {ACTION_LABEL[a]}
             {isChi(a) && (
               <span className="claim__chi">
@@ -40,7 +42,13 @@ export function ClaimBar({ tile, from, legal, onAction }: Props) {
             )}
           </button>
         ))}
-        <button ref={passRef} type="button" className="btn" onClick={() => onAction(A_PASS)}>
+        <button
+          ref={passRef}
+          type="button"
+          className={`btn${advised === A_PASS ? " is-advised" : ""}`}
+          onClick={() => onAction(A_PASS)}
+        >
+          {advised === A_PASS && <span className="advised-tag">建議</span>}
           過
         </button>
       </span>

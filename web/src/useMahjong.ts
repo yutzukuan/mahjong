@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GameEvent, GameResult, GameState, ServerMsg } from "./types";
+import type { Advice, Decision, GameEvent, GameResult, GameState, ServerMsg } from "./types";
 
 export type ConnStatus = "connecting" | "open" | "closed";
 
@@ -16,13 +16,17 @@ export function useMahjong(url: string = WS_URL) {
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [result, setResult] = useState<{ result: GameResult; state: GameState } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [advice, setAdvice] = useState<Advice | null>(null);
+  const [decisions, setDecisions] = useState<Decision[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
+  const adviceRef = useRef<Advice | null>(null);
 
   const connect = useCallback(() => {
     wsRef.current?.close();
     setStatus("connecting");
     setResult(null);
     setEvents([]);
+    setDecisions([]);
     const ws = new WebSocket(url);
     wsRef.current = ws;
 
@@ -36,6 +40,8 @@ export function useMahjong(url: string = WS_URL) {
         setState(msg.state);
         setLegal(msg.legal);
         setYourTurn(msg.your_turn);
+        setAdvice(msg.advice);
+        adviceRef.current = msg.advice;
         setError(null);
         if (msg.events.length) {
           setEvents((prev) => [...prev, ...msg.events].slice(-MAX_EVENTS));
@@ -44,6 +50,8 @@ export function useMahjong(url: string = WS_URL) {
         setState(msg.state);
         setLegal([]);
         setYourTurn(false);
+        setAdvice(null);
+        adviceRef.current = null;
         setResult({ result: msg.result, state: msg.state });
       } else if (msg.type === "error") {
         setError(msg.message);
@@ -68,8 +76,12 @@ export function useMahjong(url: string = WS_URL) {
   const sendAction = useCallback(
     (action: number) => {
       // 先鎖住，避免連點送出兩次
+      const adv = adviceRef.current;
+      if (adv) setDecisions((prev) => [...prev, { advice: adv, action }]);
+      adviceRef.current = null;
       setYourTurn(false);
       setLegal([]);
+      setAdvice(null);
       send({ type: "action", action });
     },
     [send],
@@ -78,8 +90,12 @@ export function useMahjong(url: string = WS_URL) {
   const newGame = useCallback(() => {
     setResult(null);
     setEvents([]);
+    setDecisions([]);
     send({ type: "new_game" });
   }, [send]);
 
-  return { status, state, legal, yourTurn, events, result, error, sendAction, newGame, reconnect: connect };
+  return {
+    status, state, legal, yourTurn, events, result, error, advice, decisions,
+    sendAction, newGame, reconnect: connect,
+  };
 }

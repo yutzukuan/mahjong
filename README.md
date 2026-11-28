@@ -1,4 +1,4 @@
-# 台灣麻將出牌推薦系統（W2：吃碰槓胡）
+# 台灣麻將出牌推薦系統（W3：出牌推薦與解釋）
 
 ## 安裝
 
@@ -8,10 +8,29 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
+## W3 新增
+
+| 檔案 | 內容 |
+|---|---|
+| `core/shanten.py` | 16 張制向聽數、有效牌（用暴力法交叉驗證） |
+| `analysis/advisor.py` | 打牌、吃碰槓、自摸的建議與一句話解釋 |
+| `agents/rule_agent.py` | 照建議打牌的 bot，`noise` 是失誤率 |
+| `sim/run.py` | 批次模擬，統計各家胡牌率與放槍率 |
+| `web/src/components/AdvicePanel.tsx` | 右側出牌建議：三檔提示、候選牌表格、上一手回饋 |
+
+推薦的規則：先比打完之後的向聽數，再比進張張數（扣掉自己看得到的牌），
+一樣好的牌全部標出來。吃碰槓只有在能讓向聽數變少時才建議。
+解釋裡的每個數字都直接來自計算結果。
+
+```bash
+python -m sim.run --games 200                       # 四家都不失誤
+python -m sim.run --games 200 --noise 0 0 0.3 0.3   # 比較不同失誤率
+```
+
 ## 確認環境正常
 
 ```bash
-pytest                                   # 24 個測試全過
+pytest                                   # 41 個測試全過
 python -m sim.run_random --games 1000    # 批次跑一千局
 python -m sim.run_random --games 1 --verbose   # 印出一局牌譜
 ```
@@ -38,7 +57,7 @@ uvicorn server.main:app --reload         # 終端機 1
 python -m scripts.ws_client              # 終端機 2
 ```
 
-`MAHJONG_BOT_DELAY=0` 可以關掉 bot 的出牌延遲。
+`MAHJONG_BOT_DELAY=0` 可以關掉 bot 的出牌延遲；`MAHJONG_BOT_NOISE=0,0,0` 讓三家 bot 都不失誤（預設 0.1,0.2,0.3）。
 
 ## 給前端的協定
 
@@ -56,6 +75,10 @@ python -m scripts.ws_client              # 終端機 2
    "live_remaining": 42,         "turn": 7,  "dealer": 0,  "current": 0 },
  "legal": [0, 2, 12, 41],
  "your_turn": true,
+ "advice": {"kind": "discard", "action": 27, "explain": "打東和打八條都是一向聽，但…",
+            "options": [{"tile": 27, "shanten": 1, "ukeire": [[2, 3], [5, 4]], "ukeire_count": 18,
+                         "best": true, "note": "推薦"}, ...],
+            "best_tiles": [27], "shanten": 1},
  "events": [{"type": "discard", "seat": 3, "tile": 5},
             {"type": "draw", "seat": 0, "tile": 12}]}
 
@@ -68,6 +91,8 @@ python -m scripts.ws_client              # 終端機 2
 `hand` 是排序好的牌 id。`last_drawn` 不是 null 時，從 `hand` 拿掉一張放到最右邊。
 `events` 是上一則訊息之後發生的所有事件；別家摸牌只給 seat，不給牌。
 `turn` 是摸牌次數，四家各摸一次算一巡。
+`advice` 只在輪到你時才有；別家打牌、輪到你決定吃碰時，`kind` 是 `response`，
+內容是 `pass`（不吃不碰）和 `claims`（每種吃碰槓的結果）。
 
 `phase` 有三種：
 - `discard`：輪到 `current` 打牌。剛摸牌時 `legal` 可能含自摸（41）、暗槓（40）、加槓（39）。

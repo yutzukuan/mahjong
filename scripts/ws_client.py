@@ -100,6 +100,8 @@ async def main(url: str) -> None:
                 if not msg["your_turn"]:
                     continue
                 legal = set(msg["legal"])
+                if msg.get("advice"):
+                    print(f"\n[建議] {msg['advice']['explain']}")
                 if msg["state"]["phase"] == "response":
                     action = await respond(msg["state"], legal)
                     await ws.send(json.dumps({"type": "action", "action": action}))

@@ -1,7 +1,11 @@
-"""FastAPI + WebSocket：玩家固定坐 0 號位，其餘三家是 bot。
+"""FastAPI + WebSocket：玩家固定坐 0 號位，其餘三家是規則型 bot。
 
 啟動：uvicorn server.main:app --reload
 前端連線：ws://localhost:8000/ws
+
+環境變數
+    MAHJONG_BOT_DELAY   bot 出牌前等幾秒（預設 0.6）
+    MAHJONG_BOT_NOISE   三家 bot 的失誤率，逗號分隔（預設 0.1,0.2,0.3）
 """
 from __future__ import annotations
 
@@ -12,7 +16,8 @@ import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from agents.random_agent import RandomAgent
+from agents.rule_agent import RuleAgent
+from analysis.advisor import advise
 from core.env import ACTION_NAMES, NUM_ACTIONS, MahjongEnv
 from core.tiles import TILE_NAMES
 
@@ -29,6 +34,12 @@ app.add_middleware(
 
 def bot_delay() -> float:
     return float(os.getenv("MAHJONG_BOT_DELAY", "0.6"))
+
+
+def make_bots() -> dict[int, RuleAgent]:
+    raw = os.getenv("MAHJONG_BOT_NOISE", "0.1,0.2,0.3").split(",")
+    noise = [float(x) for x in raw] + [0.2] * 3
+    return {s: RuleAgent(noise=noise[s - 1]) for s in range(1, 4)}
 
 
 @app.get("/api/tiles")
@@ -49,11 +60,14 @@ def public_event(ev: dict, viewer: int) -> dict:
 async def send_state(ws: WebSocket, env: MahjongEnv, cursor: int) -> int:
     """送出目前狀態，以及 log[cursor:] 這段期間發生的所有事件。回傳新的 cursor。"""
     mask = env.legal_actions(HUMAN_SEAT)
+    obs = env.observe(HUMAN_SEAT)
     await ws.send_json({
         "type": "state",
-        "state": env.observe(HUMAN_SEAT),
+        "state": obs,
         "legal": np.flatnonzero(mask).tolist(),
         "your_turn": bool(mask.any()),
+        # 只用玩家自己看得到的資訊算，和 bot 相同；前端依提示模式決定要不要顯示
+        "advice": advise(obs, mask) if mask.any() else None,
         "events": [public_event(ev, HUMAN_SEAT) for ev in env.log[cursor:]],
     })
     return len(env.log)
@@ -91,7 +105,7 @@ async def run_game(ws: WebSocket, env: MahjongEnv, bots: dict, seed: int | None)
 async def ws_game(ws: WebSocket):
     await ws.accept()
     env = MahjongEnv()
-    bots = {s: RandomAgent() for s in range(1, 4)}
+    bots = make_bots()
     try:
         seed = None
         while True:

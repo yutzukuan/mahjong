@@ -26,10 +26,11 @@ interface Props {
   legal: Set<number>;
   active: boolean;
   selected: number | null;
+  hints?: Map<number, "good" | "worse">; // 牌 id → 提示點
   onTileClick: (index: number) => void;
 }
 
-export function Hand({ slots, legal, active, selected, onTileClick }: Props) {
+export function Hand({ slots, legal, active, selected, hints, onTileClick }: Props) {
   return (
     <div className="rack" role="group" aria-label="你的手牌">
       <div className="rack__tiles">
@@ -43,6 +44,7 @@ export function Hand({ slots, legal, active, selected, onTileClick }: Props) {
               drawn={s.drawn}
               playable={playable}
               selected={selected === i}
+              hint={hints?.get(s.tile)}
               onClick={playable ? () => onTileClick(i) : undefined}
             />
           );

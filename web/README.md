@@ -23,10 +23,17 @@ VITE_WS_URL=ws://192.168.1.10:8000/ws npm run dev
 | `src/components/Hand.tsx` | 自家手牌與牌尺 |
 | `src/components/Seat.tsx` | 三家對手 |
 | `src/components/Pond.tsx` | 牌河 |
-| `src/components/SidePanel.tsx` | 出牌建議（W3 填內容）與對局紀錄 |
+| `src/components/SidePanel.tsx` | 側欄外框與對局紀錄 |
+| `src/components/AdvicePanel.tsx` | 出牌建議：三檔提示、候選牌表格、上一手回饋 |
+| `src/hint.ts` | 提示模式、動作文字、判斷玩家選得好不好 |
 | `src/components/GameOver.tsx` | 結算畫面 |
 
-## W3 要接的地方
+## 提示模式
 
-`SidePanel` 的出牌建議區塊目前只顯示選了哪張牌。後端加上推薦之後，`state` 會多一個
-`recommend` 欄位，在這裡把向聽數、進張和解釋畫出來；手牌下方的顏色點則加在 `Hand.tsx`。
+右側「出牌建議」上方可以切換，選擇會記在瀏覽器裡：
+
+- **關閉**：什麼都不顯示
+- **提示**：手牌下方用綠點標出推薦的牌，右側列出每張牌打完的向聽數與進張；沒照推薦打時，下一輪會提醒差在哪
+- **先猜**：輪到你時不顯示答案，做完決定後才公布推薦與理由
+
+W4 的覆盤會用到 `useMahjong` 回傳的 `decisions`：每個決定當時的建議和你實際的選擇。
