@@ -20,6 +20,7 @@ VITE_WS_URL=ws://192.168.1.10:8000/ws npm run dev
 | `src/types.ts` | 與後端協定對應的型別 |
 | `src/tiles.ts` | 牌 id 轉名稱、座位與風位 |
 | `src/App.tsx` | 牌桌版面、選牌與鍵盤操作 |
+| `src/components/TileArt.tsx` | 筒子、條子的牌面圖案（SVG） |
 | `src/components/Hand.tsx` | 自家手牌與牌尺 |
 | `src/components/Seat.tsx` | 三家對手 |
 | `src/components/Pond.tsx` | 牌河 |
@@ -37,3 +38,8 @@ VITE_WS_URL=ws://192.168.1.10:8000/ws npm run dev
 - **先猜**：輪到你時不顯示答案，做完決定後才公布推薦與理由
 
 W4 的覆盤會用到 `useMahjong` 回傳的 `decisions`：每個決定當時的建議和你實際的選擇。
+
+## 牌面預覽
+
+`npm run dev` 之後開 http://localhost:5173/tiles.html ，可以一次看到所有牌在三種大小下的樣子。
+改 `TileArt.tsx` 時用這頁檢查。

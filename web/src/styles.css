@@ -87,12 +87,24 @@ h2 { font-size: 15px; font-weight: 700; margin: 0 0 10px; }
 .tile__num { font-size: calc(var(--h) * 0.3); }
 .tile__suit { font-size: calc(var(--h) * 0.33); }
 .tile__glyph { font-size: calc(var(--h) * 0.5); }
+.tile__art { width: 82%; height: 86%; display: block; }
 .tile--man .tile__suit { color: var(--man); }
 .tile--pin .tile__suit { color: var(--pin); }
 .tile--sou .tile__suit { color: var(--sou); }
 .glyph-中 .tile__glyph { color: var(--man); }
 .glyph-發 .tile__glyph { color: var(--sou); }
-.tile--flower .tile__glyph { font-size: calc(var(--h) * 0.42); color: #8a3b6b; }
+.tile--flower .tile__glyph { font-size: calc(var(--h) * 0.42); margin-top: calc(var(--h) * 0.1); }
+.tile--g-season .tile__glyph, .tile--g-season .tile__corner { color: #1d5f8a; }
+.tile--g-flower .tile__glyph, .tile--g-flower .tile__corner { color: #a3335a; }
+.tile__corner {
+  position: absolute;
+  top: calc(var(--h) * 0.05);
+  left: calc(var(--w) * 0.12);
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: max(9px, calc(var(--h) * 0.24));
+  line-height: 1;
+}
 .tile__frame {
   width: 62%;
   height: 70%;

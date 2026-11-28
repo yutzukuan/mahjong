@@ -37,6 +37,8 @@ export interface TileInfo {
   num?: string;
   suit?: string;
   glyph?: string;
+  corner?: number; // 花牌的編號 1–4
+  group?: "season" | "flower"; // 春夏秋冬 / 梅蘭竹菊
 }
 
 export function tileInfo(id: number): TileInfo {
@@ -51,8 +53,9 @@ export function tileInfo(id: number): TileInfo {
     const g = HONORS[id - 27];
     return { kind: "honor", name: g, glyph: g };
   }
-  const g = FLOWERS[id - 34];
-  return { kind: "flower", name: g, glyph: g };
+  const i = id - 34;
+  const g = FLOWERS[i];
+  return { kind: "flower", name: g, glyph: g, corner: (i % 4) + 1, group: i < 4 ? "season" : "flower" };
 }
 
 export const tileName = (id: number) => tileInfo(id).name;

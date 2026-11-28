@@ -1,4 +1,5 @@
 import { tileInfo } from "../tiles";
+import { TileArt } from "./TileArt";
 
 export type TileSize = "lg" | "md" | "sm";
 
@@ -24,6 +25,7 @@ export function Tile({ id, size = "md", back, selected, playable, recent, drawn,
     `tile--${size}`,
     `tile--${info.kind}`,
     info.glyph ? `glyph-${info.glyph}` : "",
+    info.group ? `tile--g-${info.group}` : "",
     selected ? "is-selected" : "",
     playable ? "is-playable" : "",
     recent ? "is-recent" : "",
@@ -33,19 +35,26 @@ export function Tile({ id, size = "md", back, selected, playable, recent, drawn,
     .join(" ");
 
   const face =
-    info.num !== undefined ? (
+    info.kind === "pin" || info.kind === "sou" ? (
+      <TileArt id={id} />
+    ) : info.num !== undefined ? (
       <>
         <span className="tile__num">{info.num}</span>
         <span className="tile__suit">{info.suit}</span>
       </>
     ) : info.glyph === "白" ? (
       <span className="tile__frame" />
+    ) : info.corner ? (
+      <>
+        <span className="tile__corner">{info.corner}</span>
+        <span className="tile__glyph">{info.glyph}</span>
+      </>
     ) : (
       <span className="tile__glyph">{info.glyph}</span>
     );
 
   const dot = hint && <span className={`tile__hint tile__hint--${hint}`} aria-hidden="true" />;
-  const label = info.name + (hint === "good" ? "，推薦" : hint === "worse" ? "，打了會退向聽" : "");
+  const label = info.name + (info.corner ? ` ${info.corner}` : "") + (hint === "good" ? "，推薦" : hint === "worse" ? "，打了會退向聽" : "");
 
   if (onClick) {
     return (
