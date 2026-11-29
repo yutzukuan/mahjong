@@ -61,9 +61,9 @@ export function tileInfo(id: number): TileInfo {
 
 export const tileName = (id: number) => tileInfo(id).name;
 
-/** 莊家是東，往下家依序南西北 */
-export function seatWind(seat: number, dealer: number): string {
-  return WINDS[(seat - dealer + 4) % 4];
+/** 門風：在誰面前開門，那家是東，往下家依序南西北（正花也一樣） */
+export function seatWind(seat: number, eastSeat: number): string {
+  return WINDS[(seat - eastSeat + 4) % 4];
 }
 
 /** env 的 turn 是摸牌次數，四家各摸一次算一巡 */

@@ -149,7 +149,7 @@ export default function App() {
   const seatProps = (seat: number) =>
     state && {
       label: SEAT_LABEL[seat],
-      wind: seatWind(seat, state.dealer),
+      wind: seatWind(seat, state.wall_info.open_seat),
       isDealer: state.dealer === seat,
       streak: state.streak,
       isTurn: state.current === seat,
@@ -204,7 +204,7 @@ export default function App() {
             <section className={`self${state.current === ME ? " is-turn" : ""}`} aria-label="你">
               <div className="self__bar">
                 <span className="self__name">
-                  你 <span className="seat__wind">{seatWind(ME, state.dealer)}</span>
+                  你 <span className="seat__wind">{seatWind(ME, state.wall_info.open_seat)}</span>
                   {state.dealer === ME && (
                     <span className="seat__dealer">莊{state.streak > 0 ? ` 連${state.streak}` : ""}</span>
                   )}

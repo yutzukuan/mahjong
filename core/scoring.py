@@ -51,6 +51,7 @@ class WinContext:
     kong_replacement: bool = False       # 槓完補的牌自摸
     last_tile: bool = False              # 摸到牌牆最後一張（海底撈月）
     special: str | None = None           # "eight_flowers" | "seven_rob_one"
+    east_seat: int | None = None         # 門風是東的人（在他面前開門）；沒給就用莊家
     items: list[Item] = field(default_factory=list)
 
 
@@ -66,9 +67,13 @@ def payment_points(tai: int) -> int:
     return BASE_POINTS + TAI_POINTS * tai
 
 
-def seat_wind(seat: int, dealer: int) -> int:
-    """莊家是東，往下家依序南西北；回傳牌 id 27–30。"""
-    return 27 + (seat - dealer) % 4
+def seat_wind(seat: int, east_seat: int) -> int:
+    """門風：在誰面前開門，那家是東，往下家依序南西北；回傳牌 id 27–30。"""
+    return 27 + (seat - east_seat) % 4
+
+
+def _east(ctx: "WinContext") -> int:
+    return ctx.dealer if ctx.east_seat is None else ctx.east_seat
 
 
 # ------------------------------------------------------------------ 拆牌
@@ -147,7 +152,7 @@ def _common_items(ctx: WinContext, single_wait: bool) -> list[Item]:
     if ctx.last_tile and ctx.tsumo:  # 台麻沒有河底撈魚
         items.append(("海底撈月", 1))
 
-    w = (ctx.seat - ctx.dealer) % 4
+    w = (ctx.seat - _east(ctx)) % 4  # 正花跟門風一樣：東 1、南 2、西 3、北 4
     own = [f for f in ctx.flowers if f in (FLOWER_BASE + w, FLOWER_BASE + 4 + w)]
     if own:
         items.append(("正花", len(own)))
@@ -194,7 +199,7 @@ def _shape_items(ctx: WinContext, pair: int, sets: list[tuple[str, int]], single
     elif len(winds) == 3 and pair in WINDS:
         items.append(("小四喜", 8))
     else:
-        if seat_wind(ctx.seat, ctx.dealer) in winds:
+        if seat_wind(ctx.seat, _east(ctx)) in winds:
             items.append(("門風", 1))
         if ctx.round_wind in winds:
             items.append(("圈風", 1))

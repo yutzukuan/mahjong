@@ -67,11 +67,9 @@ def test_no_chi_across_suits_or_honors():
 
 
 def test_pon_beats_chi():
-    # 上家打五萬：自家想吃，對家想碰 → 對家碰
+    # 上家打五萬：自家能吃，對家能碰 → 先問對家；對家碰了就不用問自家
     env = setup({3: [M5, EAST], 0: [M4, M6, NORTH], 2: [M5, M5, WEST]}, current=3)
     env.step(M5)
-    assert env.current == 0
-    env.step(A_CHI_MID)
     assert env.current == 2
     env.step(A_PON)
     assert env.current == 2 and env.phase == Phase.DISCARD
@@ -114,9 +112,17 @@ def test_win_beats_pon():
     # 下家可以碰九條，對家可以胡 → 對家胡
     env = setup({0: [S9, EAST], 1: [S9, S9, NORTH], 2: list(WAIT_S9)}, current=0)
     env.step(S9)
-    env.step(A_PON)
+    assert env.current == 2  # 能胡的先問
     env.step(A_WIN)
     assert env.done and env.result["winner"] == 2
+
+    # 對家不胡，才問下家要不要碰
+    env = setup({0: [S9, EAST], 1: [S9, S9, NORTH], 2: list(WAIT_S9)}, current=0)
+    env.step(S9)
+    env.step(A_PASS)
+    assert env.current == 1
+    env.step(A_PON)
+    assert env.players[1].melds[0]["type"] == "pon"
 
 
 def test_open_kong_draws_replacement():
@@ -165,6 +171,6 @@ def test_tsumo_after_pon_uses_fewer_sets():
 def test_cannot_kong_or_pon_when_not_your_response():
     env = setup({3: [M5, EAST], 0: [M4, M6, NORTH], 2: [M5, M5, WEST]}, current=3)
     env.step(M5)
-    assert not env.legal_actions(2).any()  # 還沒輪到對家回答
+    assert not env.legal_actions(0).any()  # 先問能碰的對家，還沒輪到能吃的自家
     with pytest.raises(ValueError):
-        env.step(A_PON)  # 現在是自家在回答，自家不能碰
+        env.step(A_CHI_MID)  # 現在是對家在回答，對家不能吃

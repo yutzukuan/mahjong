@@ -11,7 +11,8 @@ Gym 式 API，介面 server、bot、批次模擬、之後的 DRL 訓練共用同
     obs, rewards, done, info = env.step(action)
 
 一律只有 env.current 這一個座位需要決定動作。有人打牌後，可以吃碰槓胡的人
-會依序變成 current 各回答一次，全部回答完才依優先權結算。
+依優先權（能胡 → 能碰槓 → 只能吃，同級離打牌者近的先）變成 current 回答；
+有人碰了，只能吃的人就不用問；有人胡了，不能胡的人就不用問。全部回答完才結算。
 
 座位順序：seat + 1 是下家（右手邊），+2 對家，+3 上家（左手邊）。
 
@@ -258,6 +259,11 @@ class MahjongEnv:
             "result": self.result,
         }
 
+    @property
+    def open_seat(self) -> int:
+        """在誰面前開門。這家的門風是東，往下家依序南、西、北；正花也照這個算。"""
+        return (self.dealer + sum(self.dice) - 1) % NUM_SEATS
+
     def wall_info(self) -> dict:
         """畫牌墩用。
 
@@ -269,7 +275,7 @@ class MahjongEnv:
         total = sum(self.dice)
         return {
             "dice": list(self.dice),
-            "open_seat": (self.dealer + total - 1) % NUM_SEATS,
+            "open_seat": self.open_seat,
             "open_stack": total,
             "front_taken": self.front_taken,
             "back_taken": self.back_taken,
@@ -322,13 +328,16 @@ class MahjongEnv:
         self.replacement = False
         self.last_drawn = None
 
-        # 依離打牌者的距離，找出有吃碰槓胡可選的人
-        queue = [
-            r for r in ((seat + k) % NUM_SEATS for k in (1, 2, 3))
-            if self._response_mask(r, t, seat)[:A_PASS].any()
-        ]
+        # 找出有吃碰槓胡可選的人，依優先權排：能胡 → 能碰槓 → 只能吃；同級的離打牌者近的先
+        ranks = {}
+        for k in (1, 2, 3):
+            r = (seat + k) % NUM_SEATS
+            m = self._response_mask(r, t, seat)
+            if m[:A_PASS].any():
+                ranks[r] = 0 if m[A_WIN] else 1 if (m[A_PON] or m[A_KONG_OPEN]) else 2
+        queue = sorted(ranks, key=lambda r: (ranks[r], (r - seat) % NUM_SEATS))
         if queue:
-            self.pending = {"tile": t, "from": seat, "queue": queue, "choices": {}}
+            self.pending = {"tile": t, "from": seat, "queue": queue, "choices": {}, "ranks": ranks}
             self.phase = Phase.RESPONSE
             self.current = queue[0]
         else:
@@ -372,6 +381,11 @@ class MahjongEnv:
         pd = self.pending
         pd["choices"][seat] = action
         pd["queue"].pop(0)
+        # 有人宣告了，比它小的就不用再問：胡 → 只剩能胡的；碰槓 → 只剩能胡的；吃 → 後面本來就沒人
+        claimed = 0 if action == A_WIN else 1 if action in (A_PON, A_KONG_OPEN) else 2 if action in CHI_ACTIONS else None
+        if claimed is not None:
+            cut = max(claimed, 1)
+            pd["queue"] = [r for r in pd["queue"] if pd["ranks"][r] < cut]
         if pd["queue"]:
             self.current = pd["queue"][0]
         else:
@@ -545,7 +559,7 @@ class MahjongEnv:
         if reason == "ron":
             hand[winning_tile] += 1  # 放槍的那張算進手牌（實體牌已從牌河拿走）
         ctx = WinContext(
-            seat=seat, dealer=self.dealer, round_wind=self.round_wind,
+            seat=seat, dealer=self.dealer, round_wind=self.round_wind, east_seat=self.open_seat,
             hand=hand, melds=p.melds, flowers=p.flowers,
             winning_tile=winning_tile if reason in ("tsumo", "ron") else None,
             tsumo=reason != "ron" and reason != "seven_rob_one",

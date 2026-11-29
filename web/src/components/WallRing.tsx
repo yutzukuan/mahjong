@@ -133,6 +133,7 @@ export function WallRing({ wall, dealer, phase, info, ponds }: Props) {
               <span>
                 → <b>{SEAT_LABEL[wall.open_seat]}</b>面前開門
               </span>
+              <span>{SEAT_LABEL[wall.open_seat]}是東風（門風）</span>
             </>
           )}
           {phase === "idle" && info}
