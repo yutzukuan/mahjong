@@ -119,9 +119,22 @@ def test_pass_recommended_when_claim_does_not_help():
 def test_closed_kong_suggested_when_harmless():
     hand = [EAST] * 4 + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 26]
     env = setup({0: hand}, 0, drawn=EAST)
+    env.discard_count = 8  # 過了 MIGI 的時機，不然會建議喊 MIGI
     a = advise(env.observe(0), env.legal_actions(0))
     assert a["action"] == A_KONG_CLOSED and "暗槓東" in a["explain"]
 
 
 def test_label():
     assert label(-1) == "胡牌" and label(0) == "聽牌" and label(2) == "二向聽"
+
+
+def test_migi_recommended_when_tenpai_possible():
+    from core.env import A_MIGI
+    hand = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 26, EAST]
+    env = setup({0: hand}, 0, drawn=EAST)
+    env.discard_count, env.any_meld = 0, False
+    a = advise(env.observe(0), env.legal_actions(0))
+    assert a["action"] == A_MIGI and "MIGI" in a["explain"]
+    env.step(A_MIGI)
+    a = advise(env.observe(0), env.legal_actions(0))
+    assert a["action"] in (EAST, 26)

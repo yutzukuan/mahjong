@@ -27,7 +27,11 @@ VITE_WS_URL=ws://192.168.1.10:8000/ws npm run dev
 | `src/components/SidePanel.tsx` | 側欄外框與對局紀錄 |
 | `src/components/AdvicePanel.tsx` | 出牌建議：三檔提示、候選牌表格、上一手回饋 |
 | `src/hint.ts` | 提示模式、動作文字、判斷玩家選得好不好 |
-| `src/components/GameOver.tsx` | 結算畫面 |
+| `src/components/GameOver.tsx` | 結算畫面：台型、誰付多少、四家輸贏 |
+
+## 指定牌局
+
+網址加 `?seed=數字` 會發出同一副牌，例如 http://localhost:5173/?seed=2001 （莊家開局就能喊 MIGI）。
 
 ## 提示模式
 

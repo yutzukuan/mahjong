@@ -7,12 +7,28 @@ export interface Meld {
   called?: number; // 吃的時候被吃的那張
 }
 
+export interface Payment {
+  from: number;
+  tai: number; // 含莊家台
+  dealer: boolean;
+}
+
+export interface Score {
+  seat: number;
+  tai: number; // 不含莊家台
+  items: [string, number][];
+  payments: Payment[];
+}
+
 export interface GameResult {
   winner: number | null;
-  reason: "tsumo" | "ron" | "exhaustive" | string;
+  winners: number[];
+  reason: "tsumo" | "ron" | "exhaustive" | "eight_flowers" | "seven_rob_one";
   winning_tile: number | null;
   turn: number;
-  loser?: number | null;
+  loser: number | null;
+  scores: Score[];
+  points: number[]; // 每家輸贏：每筆支付 = 底 1 + 台數
 }
 
 export interface GameState {
@@ -25,6 +41,9 @@ export interface GameState {
   turn: number;
   wall_remaining: number;
   live_remaining: number;
+  discard_count: number;
+  migi: boolean[]; // 誰已經喊了 MIGI
+  migi_pending: boolean; // 你按了 MIGI、還沒打牌
   hand: number[];
   hand_counts: number[];
   last_drawn: number | null;
@@ -45,6 +64,7 @@ export interface GameEvent {
   loser?: number | null;
   replacement?: boolean;
   winner?: number | null;
+  winners?: number[];
   reason?: string;
   winning_tile?: number | null;
 }

@@ -1,8 +1,9 @@
 """台灣 16 張麻將牌局環境。
 
 W1：洗牌、發牌、補花、摸打、自摸胡、流局。
-W2：吃、碰、明槓、暗槓、加槓、放槍胡、回應優先權。
-之後：台數計算、搶槓胡、八仙過海、七搶一。
+W2：吃、碰、明槓、暗槓、加槓、放槍胡、回應優先權、台數、MIGI、一炮三響、
+    八仙過海、七搶一。
+尚未實作：搶槓胡、連莊（要先有「打一整將」）。
 
 Gym 式 API，介面 server、bot、批次模擬、之後的 DRL 訓練共用同一套：
     obs = env.reset(seed)
@@ -13,6 +14,14 @@ Gym 式 API，介面 server、bot、批次模擬、之後的 DRL 訓練共用同
 會依序變成 current 各回答一次，全部回答完才依優先權結算。
 
 座位順序：seat + 1 是下家（右手邊），+2 對家，+3 上家（左手邊）。
+
+規則
+- 同一張牌兩家胡：截胡，離放槍者最近的下家胡。三家都胡：一炮三響，三家都算胡。
+- MIGI：全場打出的牌還不到 8 張、而且全場沒人吃碰槓（含暗槓）時，打出某張牌後能聽牌
+  就可以喊。先送 A_MIGI，再打一張讓自己聽牌的牌。喊完牌就鎖住：只能摸什麼打什麼，
+  也不能吃碰槓；遇到胡的牌一定要胡（不能過水）。胡了加 8 台。
+- 八仙過海：一個人集滿 8 張花直接胡。七搶一：有人手上 7 張花，別人摸到第 8 張，
+  7 張花的人胡，摸到的人賠。
 """
 from __future__ import annotations
 
@@ -24,26 +33,32 @@ from enum import Enum
 import numpy as np
 
 from .rules import is_winning_counts
-from .tiles import EAST, NUM_FLOWERS, NUM_TILE_TYPES, build_wall, counts_to_tiles, is_flower
+from .scoring import BASE_TAI, WinContext, has_real_wait, score_hand
+from .shanten import shanten
+from .tiles import (
+    EAST, NUM_FLOWERS, NUM_TILE_TYPES, build_wall, counts_to_tiles, is_flower,
+)
 
 NUM_SEATS = 4
 HAND_SIZE = 16
 RESERVED_TILES = 16  # 牌牆最後 16 張不摸，剩到這裡就流局
+MIGI_DISCARD_LIMIT = 8  # 全場打出的牌少於這個數字時才能喊 MIGI
 
-# ---- 動作編碼：固定 43 個，DRL 的 output layer 大小 ----
-NUM_ACTIONS = 43
+# ---- 動作編碼：44 個，DRL 的 output layer 大小（0–42 和 W1 相同，43 是 W2 加的 MIGI）----
+NUM_ACTIONS = 44
 # 0-33: 打出第 i 種牌
 A_CHI_LOW, A_CHI_MID, A_CHI_HIGH = 34, 35, 36  # 被吃的牌在順子的 低 / 中 / 高 位置
 A_PON = 37
 A_KONG_OPEN, A_KONG_ADD, A_KONG_CLOSED = 38, 39, 40
 A_WIN = 41
 A_PASS = 42
+A_MIGI = 43
 
 CHI_ACTIONS = (A_CHI_LOW, A_CHI_MID, A_CHI_HIGH)
 ACTION_NAMES = {
     A_CHI_LOW: "吃", A_CHI_MID: "吃", A_CHI_HIGH: "吃",
     A_PON: "碰", A_KONG_OPEN: "槓", A_KONG_ADD: "加槓", A_KONG_CLOSED: "暗槓",
-    A_WIN: "胡", A_PASS: "過",
+    A_WIN: "胡", A_PASS: "過", A_MIGI: "MIGI",
 }
 
 
@@ -55,7 +70,7 @@ def chi_tiles(action: int, t: int) -> list[int]:
 
 
 class Phase(str, Enum):
-    DISCARD = "discard"    # current 要打牌（剛摸牌時也可以自摸、暗槓、加槓）
+    DISCARD = "discard"    # current 要打牌（剛摸牌時也可以自摸、暗槓、加槓、喊 MIGI）
     RESPONSE = "response"  # 有人打牌，current 決定要不要吃碰槓胡
     END = "end"
 
@@ -99,7 +114,12 @@ class MahjongEnv:
         self.turn = 0
         self.last_drawn: int | None = None
         self.just_drew = False
+        self.replacement = False          # 剛摸的牌是槓完補的（槓上開花用）
         self.pending = None
+        self.discard_count = 0            # 全場打出幾張牌（MIGI 用）
+        self.any_meld = False             # 全場有沒有人吃碰槓過（MIGI 用）
+        self.migi = [False] * NUM_SEATS   # 誰已經喊了 MIGI（牌鎖住）
+        self.migi_pending: int | None = None  # 送了 A_MIGI、還沒打牌的人
         self.log: list[dict] = []
         self.result = None
         self.phase = Phase.DISCARD
@@ -109,6 +129,8 @@ class MahjongEnv:
             for i in range(NUM_SEATS):
                 seat = (dealer + i) % NUM_SEATS
                 t = self._receive(seat, from_back=False)
+                if t is None:  # 發牌中就八仙過海或七搶一
+                    return self.observe(seat)
                 self.players[seat].hand[t] += 1
         self.log.append({"type": "deal_done", "dealer": dealer})
 
@@ -129,15 +151,33 @@ class MahjongEnv:
             return self._response_mask(seat, self.pending["tile"], self.pending["from"])
 
         p = self.players[seat]
+        can_win = self.just_drew and is_winning_counts(p.hand, p.sets_needed)
+
+        if self.migi[seat]:
+            # 已喊 MIGI：能胡就一定要胡，否則只能打剛摸到的牌
+            if can_win:
+                mask[A_WIN] = True
+            else:
+                mask[self.last_drawn] = True
+            return mask
+
+        if self.migi_pending == seat:
+            # 正在喊 MIGI：只能打讓自己聽牌的牌
+            for d in self._tenpai_discards(seat):
+                mask[d] = True
+            return mask
+
         mask[:NUM_TILE_TYPES] = p.hand > 0
         if self.just_drew:
-            if is_winning_counts(p.hand, p.sets_needed):
+            if can_win:
                 mask[A_WIN] = True
             can_replace = len(self.wall) > self.reserved_tiles
             if can_replace and self._closed_kong_tiles(seat):
                 mask[A_KONG_CLOSED] = True
             if can_replace and self._add_kong_tiles(seat):
                 mask[A_KONG_ADD] = True
+            if self._can_migi(seat):
+                mask[A_MIGI] = True
         return mask
 
     def step(self, action: int):
@@ -151,7 +191,12 @@ class MahjongEnv:
         if self.phase == Phase.RESPONSE:
             self._respond(seat, action)
         elif action == A_WIN:
-            self._end(winner=seat, reason="tsumo", winning_tile=self.last_drawn)
+            self._end(
+                winners=[seat], reason="tsumo", winning_tile=self.last_drawn,
+                last_tile=len(self.wall) <= self.reserved_tiles,
+            )
+        elif action == A_MIGI:
+            self.migi_pending = seat
         elif action == A_KONG_CLOSED:
             self._closed_kong(seat)
         elif action == A_KONG_ADD:
@@ -190,6 +235,7 @@ class MahjongEnv:
             "turn": self.turn,
             "wall_remaining": len(self.wall),
             "live_remaining": max(0, len(self.wall) - self.reserved_tiles),
+            "discard_count": self.discard_count,
             "hand": counts_to_tiles(me.hand),
             "hand_counts": me.hand.astype(int).tolist(),
             "last_drawn": self.last_drawn if (my_turn and self.just_drew) else None,
@@ -197,6 +243,8 @@ class MahjongEnv:
             "flowers": [list(q.flowers) for q in ps],
             "melds": [melds_of(s) for s in range(NUM_SEATS)],
             "discards": [list(q.discards) for q in ps],
+            "migi": list(self.migi),
+            "migi_pending": self.migi_pending == seat,
             "all_hands": [counts_to_tiles(q.hand) for q in ps] if reveal_all else None,
             "result": self.result,
         }
@@ -209,14 +257,42 @@ class MahjongEnv:
             n += sum(len(m["tiles"]) for m in p.melds)
         return n
 
+    # ------------------------------------------------------------ MIGI
+    def _tenpai_discards(self, seat: int) -> list[int]:
+        """打哪些牌之後會聽牌。只等手上已有 4 張的牌（不存在的第 5 張）不算聽牌。"""
+        h = self.players[seat].hand.astype(int).tolist()
+        out = []
+        for d in range(NUM_TILE_TYPES):
+            if h[d]:
+                h[d] -= 1
+                if shanten(h, 5) == 0 and has_real_wait(h, 5):
+                    out.append(d)
+                h[d] += 1
+        return out
+
+    def _can_migi(self, seat: int) -> bool:
+        return (
+            not self.migi[seat]
+            and self.migi_pending is None
+            and not self.any_meld
+            and self.discard_count < MIGI_DISCARD_LIMIT
+            and bool(self._tenpai_discards(seat))
+        )
+
     # ------------------------------------------------------ 打牌與回應
     def _discard(self, seat: int, t: int) -> None:
         p = self.players[seat]
         tsumogiri = self.just_drew and t == self.last_drawn
         p.hand[t] -= 1
         p.discards.append(t)
+        self.discard_count += 1
         self.log.append({"type": "discard", "seat": seat, "tile": t, "tsumogiri": tsumogiri})
+        if self.migi_pending == seat:
+            self.migi[seat] = True
+            self.migi_pending = None
+            self.log.append({"type": "migi", "seat": seat, "tile": t})
         self.just_drew = False
+        self.replacement = False
         self.last_drawn = None
 
         # 依離打牌者的距離，找出有吃碰槓胡可選的人
@@ -233,13 +309,21 @@ class MahjongEnv:
 
     def _response_mask(self, seat: int, t: int, discarder: int) -> np.ndarray:
         mask = np.zeros(NUM_ACTIONS, dtype=bool)
-        mask[A_PASS] = True
         p = self.players[seat]
         h = p.hand
 
         with_t = h.copy()
         with_t[t] += 1
-        if is_winning_counts(with_t, p.sets_needed):
+        can_win = is_winning_counts(with_t, p.sets_needed)
+
+        if self.migi[seat]:
+            # 已喊 MIGI：不能吃碰槓，能胡就一定要胡
+            if can_win:
+                mask[A_WIN] = True
+            return mask
+
+        mask[A_PASS] = True
+        if can_win:
             mask[A_WIN] = True
         if h[t] >= 2:
             mask[A_PON] = True
@@ -267,7 +351,10 @@ class MahjongEnv:
             self._resolve()
 
     def _resolve(self) -> None:
-        """所有人都回答完，依 胡 > 碰槓 > 吃 結算。同時胡由最靠近放槍者的下家優先。"""
+        """所有人都回答完，依 胡 > 碰槓 > 吃 結算。
+
+        一家胡：那家胡。兩家胡：截胡，離放槍者最近的下家胡。三家胡：一炮三響。
+        """
         pd = self.pending
         t, d, choices = pd["tile"], pd["from"], pd["choices"]
         self.pending = None
@@ -275,11 +362,14 @@ class MahjongEnv:
 
         winners = [s for s in order if choices.get(s) == A_WIN]
         if winners:
-            w = winners[0]
+            if len(winners) < 3:
+                winners = winners[:1]
             self.players[d].discards.pop()
-            self.players[w].hand[t] += 1
-            self.log.append({"type": "ron", "seat": w, "from": d, "tile": t})
-            self._end(winner=w, reason="ron", winning_tile=t, loser=d)
+            self.log.append({"type": "ron", "seats": winners, "from": d, "tile": t})
+            self._end(
+                winners=winners, reason="ron", winning_tile=t, loser=d,
+                last_tile=len(self.wall) <= self.reserved_tiles,
+            )
             return
 
         for s in order:
@@ -311,11 +401,13 @@ class MahjongEnv:
                     p.hand[x] -= 1
             meld = {"type": "chi", "tiles": tiles, "from": discarder, "called": t}
         p.melds.append(meld)
+        self.any_meld = True
         self.log.append({"type": meld["type"], "seat": seat, "from": discarder, "tile": t, "tiles": meld["tiles"]})
 
         self.phase = Phase.DISCARD
         self.current = seat
         self.just_drew = False
+        self.replacement = False
         self.last_drawn = None
         if action == A_KONG_OPEN:
             self._draw_replacement(seat)
@@ -337,6 +429,7 @@ class MahjongEnv:
         p = self.players[seat]
         p.hand[t] -= 4
         p.melds.append({"type": "kong_closed", "tiles": [t, t, t, t], "from": seat})
+        self.any_meld = True
         self.log.append({"type": "kong_closed", "seat": seat, "tile": t})
         self._draw_replacement(seat)
 
@@ -349,6 +442,7 @@ class MahjongEnv:
                 m["type"] = "kong_add"
                 m["tiles"] = [t, t, t, t]
                 break
+        self.any_meld = True
         self.log.append({"type": "kong_add", "seat": seat, "tile": t})
         self._draw_replacement(seat)
 
@@ -356,14 +450,32 @@ class MahjongEnv:
     def _take(self, from_back: bool) -> int:
         return self.wall.pop() if from_back else self.wall.popleft()
 
-    def _receive(self, seat: int, from_back: bool) -> int:
-        """拿一張牌；是花牌就亮出來並從牌尾補，直到拿到非花牌。"""
+    def _receive(self, seat: int, from_back: bool) -> int | None:
+        """拿一張牌；是花牌就亮出來並從牌尾補，直到拿到非花牌。
+
+        補花時出現八仙過海或七搶一就直接結束，回傳 None。
+        """
         t = self._take(from_back)
         while is_flower(t):
             self.players[seat].flowers.append(t)
             self.log.append({"type": "flower", "seat": seat, "tile": t})
+            if self._flower_win(seat):
+                return None
             t = self._take(from_back=True)
         return t
+
+    def _flower_win(self, seat: int) -> bool:
+        if len(self.players[seat].flowers) == NUM_FLOWERS:
+            self._end(winners=[seat], reason="eight_flowers")
+            return True
+        holder = next(
+            (o for o in range(NUM_SEATS) if o != seat and len(self.players[o].flowers) == NUM_FLOWERS - 1),
+            None,
+        )
+        if holder is not None:
+            self._end(winners=[holder], reason="seven_rob_one", loser=seat)
+            return True
+        return False
 
     def _next_draw(self, discarder: int) -> None:
         self.phase = Phase.DISCARD
@@ -372,47 +484,85 @@ class MahjongEnv:
 
     def _draw(self, seat: int) -> None:
         if len(self.wall) <= self.reserved_tiles:
-            self._end(winner=None, reason="exhaustive")
+            self._end(winners=[], reason="exhaustive")
             return
         t = self._receive(seat, from_back=False)
+        if t is None:
+            return
         self.players[seat].hand[t] += 1
         self.last_drawn = t
         self.just_drew = True
+        self.replacement = False
         self.turn += 1
         self.log.append({"type": "draw", "seat": seat, "tile": t})
 
     def _draw_replacement(self, seat: int) -> None:
         """槓之後從牌尾補一張（宣告槓之前已確認牌牆夠）。"""
         t = self._receive(seat, from_back=True)
+        if t is None:
+            return
         self.players[seat].hand[t] += 1
         self.last_drawn = t
         self.just_drew = True
+        self.replacement = True
         self.log.append({"type": "draw", "seat": seat, "tile": t, "replacement": True})
 
     # -------------------------------------------------------------- 結束
-    def _end(self, winner: int | None, reason: str,
-             winning_tile: int | None = None, loser: int | None = None) -> None:
+    def _score(self, seat: int, reason: str, winning_tile: int | None, last_tile: bool) -> dict:
+        p = self.players[seat]
+        hand = p.hand.astype(int).tolist()
+        if reason == "ron":
+            hand[winning_tile] += 1  # 放槍的那張算進手牌（實體牌已從牌河拿走）
+        ctx = WinContext(
+            seat=seat, dealer=self.dealer, round_wind=self.round_wind,
+            hand=hand, melds=p.melds, flowers=p.flowers,
+            winning_tile=winning_tile if reason in ("tsumo", "ron") else None,
+            tsumo=reason != "ron" and reason != "seven_rob_one",
+            migi=self.migi[seat],
+            kong_replacement=self.replacement,
+            last_tile=last_tile,
+            special=reason if reason in ("eight_flowers", "seven_rob_one") else None,
+        )
+        return score_hand(ctx)
+
+    def _end(self, winners: list[int], reason: str, winning_tile: int | None = None,
+             loser: int | None = None, last_tile: bool = False) -> None:
         self.phase = Phase.END
         self.pending = None
+        self.migi_pending = None
+
+        scores = []
+        for w in winners:
+            s = self._score(w, reason, winning_tile, last_tile)
+            payers = [loser] if loser is not None else [o for o in range(NUM_SEATS) if o != w]
+            payments = []
+            for payer in payers:
+                dealer_tai = 1 if self.dealer in (w, payer) else 0
+                payments.append({"from": payer, "tai": s["tai"] + dealer_tai, "dealer": bool(dealer_tai)})
+            scores.append({"seat": w, **s, "payments": payments})
+
+        points = [0.0] * NUM_SEATS
+        for sc in scores:
+            for pay in sc["payments"]:
+                amount = BASE_TAI + pay["tai"]
+                points[sc["seat"]] += amount
+                points[pay["from"]] -= amount
+
+        if winners and reason == "ron":
+            self.players[winners[0]].hand[winning_tile] += 1  # 實體牌給第一個胡的人，手牌攤開時看得到
+
         self.result = {
-            "winner": winner,
-            "reason": reason,  # "tsumo" | "ron" | "exhaustive"
+            "winner": winners[0] if winners else None,
+            "winners": list(winners),
+            "reason": reason,  # tsumo | ron | exhaustive | eight_flowers | seven_rob_one
             "winning_tile": winning_tile,
             "loser": loser,
             "turn": self.turn,
+            "scores": scores,
+            "points": points,
         }
-        self.log.append({"type": "end", **self.result})
+        self.log.append({"type": "end", **{k: self.result[k] for k in ("winner", "winners", "reason", "winning_tile", "loser")}})
 
     def _rewards(self) -> np.ndarray:
-        """暫用計分（之後改成台數）：自摸 +1 / 其他三家各 -1/3；放槍胡 +1 / 放槍者 -1。"""
-        r = np.zeros(NUM_SEATS, dtype=np.float32)
-        res = self.result
-        if not res or res["winner"] is None:
-            return r
-        w = res["winner"]
-        if res["reason"] == "ron":
-            r[w], r[res["loser"]] = 1.0, -1.0
-        else:
-            r[:] = -1.0 / 3
-            r[w] = 1.0
-        return r
+        """每家這局的輸贏：每筆支付 = 底（1）+ 台數。四家加起來是 0。"""
+        return np.array(self.result["points"], dtype=np.float32)

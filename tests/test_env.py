@@ -117,4 +117,5 @@ def test_tsumo_path():
     assert env.legal_actions(seat)[A_WIN]
     _, rewards, done, info = env.step(A_WIN)
     assert done and info["result"]["reason"] == "tsumo"
-    assert rewards[seat] == 1.0
+    assert rewards[seat] > 0 and abs(rewards.sum()) < 1e-6
+    assert all(rewards[o] < 0 for o in range(4) if o != seat)

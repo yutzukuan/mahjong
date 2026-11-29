@@ -13,7 +13,7 @@ import websockets
 
 from core.env import (
     A_CHI_HIGH, A_CHI_LOW, A_CHI_MID, A_KONG_ADD, A_KONG_CLOSED, A_KONG_OPEN,
-    A_PASS, A_PON, A_WIN, chi_tiles,
+    A_MIGI, A_PASS, A_PON, A_WIN, chi_tiles,
 )
 from core.tiles import tile_name
 
@@ -107,7 +107,10 @@ async def main(url: str) -> None:
                     await ws.send(json.dumps({"type": "action", "action": action}))
                     continue
                 hand = render(msg["state"])
-                extra = {"h": (A_WIN, "自摸"), "g": (A_KONG_CLOSED, "暗槓"), "a": (A_KONG_ADD, "加槓")}
+                extra = {
+                    "h": (A_WIN, "自摸"), "g": (A_KONG_CLOSED, "暗槓"),
+                    "a": (A_KONG_ADD, "加槓"), "m": (A_MIGI, "喊 MIGI"),
+                }
                 extra = {k: v for k, v in extra.items() if v[0] in legal}
                 while True:
                     hint = "".join(f"，{k} {v[1]}" for k, v in extra.items())
@@ -123,12 +126,11 @@ async def main(url: str) -> None:
             elif msg["type"] == "game_over":
                 r = msg["result"]
                 print("\n" + "#" * 60)
-                if r["winner"] is None:
+                if not r["winners"]:
                     print("流局")
-                elif r["reason"] == "ron":
-                    print(f"{SEAT_LABEL[r['winner']]} 胡 {SEAT_LABEL[r['loser']]}的 {tile_name(r['winning_tile'])}")
-                else:
-                    print(f"{SEAT_LABEL[r['winner']]} 自摸 {tile_name(r['winning_tile'])}")
+                for sc in r["scores"]:
+                    items = "、".join(f"{n} {t}" for n, t in sc["items"])
+                    print(f"{SEAT_LABEL[sc['seat']]} 胡：{sc['tai']} 台（{items}）")
                 for s, h in enumerate(msg["state"]["all_hands"]):
                     print(f"{SEAT_LABEL[s]}：{fmt(h)}")
                 if (await ask("再一局？(y/n) ")).lower() != "y":

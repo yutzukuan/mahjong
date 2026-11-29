@@ -16,9 +16,10 @@ export const A_KONG_ADD = 39;
 export const A_KONG_CLOSED = 40;
 export const A_WIN = 41;
 export const A_PASS = 42;
+export const A_MIGI = 43;
 
 export const ACTION_LABEL: Record<number, string> = {
-  34: "吃", 35: "吃", 36: "吃", 37: "碰", 38: "槓", 39: "加槓", 40: "暗槓", 41: "胡", 42: "過",
+  34: "吃", 35: "吃", 36: "吃", 37: "碰", 38: "槓", 39: "加槓", 40: "暗槓", 41: "胡", 42: "過", 43: "MIGI",
 };
 
 export const isChi = (a: number) => a >= A_CHI_LOW && a <= A_CHI_HIGH;

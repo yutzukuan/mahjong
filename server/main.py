@@ -102,12 +102,12 @@ async def run_game(ws: WebSocket, env: MahjongEnv, bots: dict, seed: int | None)
 
 
 @app.websocket("/ws")
-async def ws_game(ws: WebSocket):
+async def ws_game(ws: WebSocket, seed: int | None = None):
+    """seed：指定牌局種子，同一個數字發出同一副牌（demo、除錯用）。"""
     await ws.accept()
     env = MahjongEnv()
     bots = make_bots()
     try:
-        seed = None
         while True:
             await run_game(ws, env, bots, seed)
             # 等前端說要開新局

@@ -1,5 +1,5 @@
 import type { Advice, Decision } from "./types";
-import { A_KONG_ADD, A_KONG_CLOSED, A_PASS, A_WIN, chiTiles, isChi, tileName } from "./tiles";
+import { A_KONG_ADD, A_KONG_CLOSED, A_MIGI, A_PASS, A_WIN, chiTiles, isChi, tileName } from "./tiles";
 
 export type HintMode = "off" | "hint" | "quiz";
 
@@ -38,6 +38,7 @@ export function actionText(action: number, advice: Advice): string {
   if (action === A_PASS) return "過";
   if (action === A_KONG_CLOSED) return "暗槓";
   if (action === A_KONG_ADD) return "加槓";
+  if (action === A_MIGI) return "喊 MIGI";
   if (action === 37) return "碰";
   if (action === 38) return "槓";
   if (isChi(action) && advice.kind === "response")

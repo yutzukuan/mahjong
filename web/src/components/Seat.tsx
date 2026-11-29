@@ -7,19 +7,21 @@ interface Props {
   wind: string;
   isDealer: boolean;
   isTurn: boolean;
+  migi: boolean;
   handSize: number;
   flowers: number[];
   melds: Meld[];
   revealed: number[] | null;
 }
 
-export function Seat({ position, label, wind, isDealer, isTurn, handSize, flowers, melds, revealed }: Props) {
+export function Seat({ position, label, wind, isDealer, isTurn, migi, handSize, flowers, melds, revealed }: Props) {
   return (
     <section className={`seat seat--${position}${isTurn ? " is-turn" : ""}`} aria-label={label}>
       <header className="seat__name">
         <span>{label}</span>
         <span className="seat__wind">{wind}</span>
         {isDealer && <span className="seat__dealer">莊</span>}
+        {migi && <span className="seat__migi">MIGI</span>}
       </header>
       <div className="seat__hand">
         {revealed

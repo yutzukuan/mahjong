@@ -106,7 +106,8 @@ def test_ron_rewards():
     env = setup({0: [S9, EAST], 1: list(WAIT_S9)}, current=0)
     env.step(S9)
     _, rewards, done, _ = env.step(A_WIN)
-    assert done and rewards[1] == 1.0 and rewards[0] == -1.0
+    assert done and rewards[1] > 0 and rewards[1] == -rewards[0]
+    assert rewards[2] == rewards[3] == 0
 
 
 def test_win_beats_pon():

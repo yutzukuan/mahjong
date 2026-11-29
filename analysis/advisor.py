@@ -26,7 +26,7 @@ import numpy as np
 
 from core.env import (
     A_CHI_HIGH, A_CHI_LOW, A_CHI_MID, A_KONG_ADD, A_KONG_CLOSED, A_KONG_OPEN,
-    A_PASS, A_PON, A_WIN, chi_tiles,
+    A_MIGI, A_PASS, A_PON, A_WIN, chi_tiles,
 )
 from core.shanten import remaining, shanten, useful_tiles
 from core.tiles import NUM_TILE_TYPES, tile_name
@@ -138,6 +138,21 @@ def _advise_discard(obs: dict, mask: np.ndarray) -> dict:
     if mask[A_WIN]:
         advice["action"] = A_WIN
         advice["explain"] = "這手已經胡了，按自摸。"
+        return advice
+
+    # 已經喊了 MIGI：牌鎖住，只能打剛摸到的牌
+    if obs.get("migi") and obs["migi"][seat]:
+        advice["explain"] = f"已經喊了 MIGI，牌鎖住了，只能打剛摸到的{tile_name(top['tile'])}。"
+        return advice
+
+    # MIGI：打出最好的那張就聽牌時建議喊，胡了多 8 台
+    if mask[A_MIGI] and top["shanten"] == 0 and top["ukeire_count"] > 0:
+        waits = names([t for t, _ in top["ukeire"]])
+        advice["action"] = A_MIGI
+        advice["explain"] = (
+            f"可以喊 MIGI：打{names(best_tiles)}就聽{waits}，現在還在前八張內、也沒人吃碰。"
+            f"喊了之後胡牌多 8 台，代價是牌鎖住，只能摸什麼打什麼。"
+        )
         return advice
 
     # 暗槓：四張拆開也組不出更好的牌時就槓，還能多摸一張

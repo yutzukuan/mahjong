@@ -4,7 +4,10 @@ import type { Advice, Decision, GameEvent, GameResult, GameState, ServerMsg } fr
 export type ConnStatus = "connecting" | "open" | "closed";
 
 const DEFAULT_URL = `ws://${window.location.hostname}:8000/ws`;
-export const WS_URL: string = import.meta.env.VITE_WS_URL ?? DEFAULT_URL;
+// 網址加 ?seed=數字 可以重現同一副牌，例如 http://localhost:5173/?seed=2001
+const SEED = new URLSearchParams(window.location.search).get("seed");
+export const WS_URL: string =
+  (import.meta.env.VITE_WS_URL ?? DEFAULT_URL) + (SEED && /^\d+$/.test(SEED) ? `?seed=${SEED}` : "");
 
 const MAX_EVENTS = 60;
 

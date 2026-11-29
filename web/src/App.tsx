@@ -10,6 +10,7 @@ import { Tile } from "./components/Tile";
 import {
   A_KONG_ADD,
   A_KONG_CLOSED,
+  A_MIGI,
   A_PASS,
   A_WIN,
   SEAT_LABEL,
@@ -53,7 +54,8 @@ export default function App() {
   );
   const responding = !!(state && state.phase === "response" && yourTurn && state.pending);
   // 自己摸牌時可以宣告的動作（打牌以外）
-  const turnActions = state?.phase === "discard" ? legal.filter((a) => [A_WIN, A_KONG_CLOSED, A_KONG_ADD].includes(a)) : [];
+  const turnActions =
+    state?.phase === "discard" ? legal.filter((a) => [A_WIN, A_MIGI, A_KONG_CLOSED, A_KONG_ADD].includes(a)) : [];
 
   // 換人或手牌變動就取消選取
   useEffect(() => setSelected(null), [state]);
@@ -114,7 +116,11 @@ export default function App() {
   let statusLine = "";
   if (state) {
     if (state.phase === "end") statusLine = "本局結束";
+    else if (responding && state.migi[ME]) statusLine = "已喊 MIGI，這張胡得了，一定要胡";
     else if (responding) statusLine = "要吃碰槓胡嗎？不要的話按「過」或 Esc";
+    else if (yourTurn && state.migi_pending) statusLine = "選一張打出，打完就算喊 MIGI（只有打了會聽牌的牌能打）";
+    else if (yourTurn && state.migi[ME] && legal.includes(A_WIN)) statusLine = "已喊 MIGI，摸到胡的牌了，一定要胡";
+    else if (yourTurn && state.migi[ME]) statusLine = "已喊 MIGI，只能打摸到的牌";
     else if (yourTurn)
       statusLine =
         selected === null ? "輪到你出牌，點一張牌選取" : `再點一次打出${tileName(slots[selected].tile)}，或按 Enter`;
@@ -128,6 +134,7 @@ export default function App() {
       wind: seatWind(seat, state.dealer),
       isDealer: state.dealer === seat,
       isTurn: state.current === seat,
+      migi: state.migi[seat],
       handSize: state.hand_sizes[seat],
       flowers: state.flowers[seat],
       melds: state.melds[seat],
@@ -160,6 +167,7 @@ export default function App() {
                 <span className="self__name">
                   你 <span className="seat__wind">{seatWind(ME, state.dealer)}</span>
                   {state.dealer === ME && <span className="seat__dealer">莊</span>}
+                  {state.migi[ME] && <span className="seat__migi">MIGI</span>}
                 </span>
                 <span className="self__status" aria-live="polite">
                   {statusLine}
@@ -214,7 +222,7 @@ export default function App() {
                       onClick={() => sendAction(a)}
                     >
                       {showHint && advice.action === a && <span className="advised-tag">建議</span>}
-                      {a === A_WIN ? "自摸" : a === A_KONG_CLOSED ? "暗槓" : "加槓"}
+                      {a === A_WIN ? "自摸" : a === A_MIGI ? "喊 MIGI" : a === A_KONG_CLOSED ? "暗槓" : "加槓"}
                     </button>
                   ))}
                 </div>
