@@ -2,8 +2,8 @@
 
 W1：洗牌、發牌、補花、摸打、自摸胡、流局。
 W2：吃、碰、明槓、暗槓、加槓、放槍胡、回應優先權、台數、MIGI、一炮三響、
-    八仙過海、七搶一。
-尚未實作：搶槓胡、連莊（要先有「打一整將」）。
+    八仙過海、七搶一、莊家／連莊台（莊家輪替見 core/match.py）。
+尚未實作：搶槓胡。
 
 Gym 式 API，介面 server、bot、批次模擬、之後的 DRL 訓練共用同一套：
     obs = env.reset(seed)
@@ -33,7 +33,7 @@ from enum import Enum
 import numpy as np
 
 from .rules import is_winning_counts
-from .scoring import BASE_TAI, WinContext, has_real_wait, score_hand
+from .scoring import WinContext, dealer_items, has_real_wait, payment_points, score_hand
 from .shanten import shanten
 from .tiles import (
     EAST, NUM_FLOWERS, NUM_TILE_TYPES, build_wall, counts_to_tiles, is_flower,
@@ -103,7 +103,9 @@ class MahjongEnv:
         self.pending: dict | None = None
 
     # ------------------------------------------------------------------ API
-    def reset(self, seed: int | None = None, dealer: int = 0, round_wind: int = EAST) -> dict:
+    def reset(self, seed: int | None = None, dealer: int = 0, round_wind: int = EAST,
+              streak: int = 0) -> dict:
+        """streak：莊家已經連莊幾次（連 N 拉 N 用）。一將裡的輪替由 core.match.Match 決定。"""
         self.rng = random.Random(seed)
         wall = build_wall()
         self.rng.shuffle(wall)
@@ -111,6 +113,7 @@ class MahjongEnv:
         self.players = [Player() for _ in range(NUM_SEATS)]
         self.dealer = dealer
         self.round_wind = round_wind
+        self.streak = streak
         self.turn = 0
         self.last_drawn: int | None = None
         self.just_drew = False
@@ -232,6 +235,7 @@ class MahjongEnv:
             ),
             "dealer": self.dealer,
             "round_wind": self.round_wind,
+            "streak": self.streak,
             "turn": self.turn,
             "wall_remaining": len(self.wall),
             "live_remaining": max(0, len(self.wall) - self.reserved_tiles),
@@ -531,22 +535,28 @@ class MahjongEnv:
         self.pending = None
         self.migi_pending = None
 
+        # 莊家台：莊家胡 → 每筆都加；別人胡 → 只有莊家付的那筆加
+        d_items = dealer_items(self.streak)
+        d_tai = sum(t for _, t in d_items)
         scores = []
+        points = [0.0] * NUM_SEATS
         for w in winners:
             s = self._score(w, reason, winning_tile, last_tile)
             payers = [loser] if loser is not None else [o for o in range(NUM_SEATS) if o != w]
             payments = []
             for payer in payers:
-                dealer_tai = 1 if self.dealer in (w, payer) else 0
-                payments.append({"from": payer, "tai": s["tai"] + dealer_tai, "dealer": bool(dealer_tai)})
-            scores.append({"seat": w, **s, "payments": payments})
-
-        points = [0.0] * NUM_SEATS
-        for sc in scores:
-            for pay in sc["payments"]:
-                amount = BASE_TAI + pay["tai"]
-                points[sc["seat"]] += amount
-                points[pay["from"]] -= amount
+                extra = d_items if self.dealer in (w, payer) else []
+                tai = s["tai"] + (d_tai if extra else 0)
+                amount = payment_points(tai)
+                payments.append({"from": payer, "tai": tai, "points": amount, "dealer_items": extra})
+                points[w] += amount
+                points[payer] -= amount
+            scores.append({
+                "seat": w, **s,
+                "dealer_items": d_items if w == self.dealer else [],
+                "total_tai": s["tai"] + (d_tai if w == self.dealer else 0),
+                "payments": payments,
+            })
 
         if winners and reason == "ron":
             self.players[winners[0]].hand[winning_tile] += 1  # 實體牌給第一個胡的人，手牌攤開時看得到
@@ -560,9 +570,13 @@ class MahjongEnv:
             "turn": self.turn,
             "scores": scores,
             "points": points,
+            "dealer": self.dealer,
+            "streak": self.streak,
+            # 莊家胡或流局 → 連莊；否則下莊
+            "dealer_continues": not winners or self.dealer in winners,
         }
         self.log.append({"type": "end", **{k: self.result[k] for k in ("winner", "winners", "reason", "winning_tile", "loser")}})
 
     def _rewards(self) -> np.ndarray:
-        """每家這局的輸贏：每筆支付 = 底（1）+ 台數。四家加起來是 0。"""
+        """每家這局的輸贏：每筆支付 = 底 3 點 + 台數 × 1 點。四家加起來是 0。"""
         return np.array(self.result["points"], dtype=np.float32)

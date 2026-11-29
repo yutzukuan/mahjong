@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Advice, Decision, GameEvent, GameResult, GameState, ServerMsg } from "./types";
+import type { Advice, Decision, GameEvent, GameResult, GameState, MatchInfo, ServerMsg } from "./types";
 
 export type ConnStatus = "connecting" | "open" | "closed";
 
@@ -17,7 +17,8 @@ export function useMahjong(url: string = WS_URL) {
   const [legal, setLegal] = useState<number[]>([]);
   const [yourTurn, setYourTurn] = useState(false);
   const [events, setEvents] = useState<GameEvent[]>([]);
-  const [result, setResult] = useState<{ result: GameResult; state: GameState } | null>(null);
+  const [result, setResult] = useState<{ result: GameResult; state: GameState; next: MatchInfo } | null>(null);
+  const [match, setMatch] = useState<MatchInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [advice, setAdvice] = useState<Advice | null>(null);
   const [decisions, setDecisions] = useState<Decision[]>([]);
@@ -46,6 +47,7 @@ export function useMahjong(url: string = WS_URL) {
         setAdvice(msg.advice);
         adviceRef.current = msg.advice;
         setError(null);
+        setMatch(msg.match);
         if (msg.events.length) {
           setEvents((prev) => [...prev, ...msg.events].slice(-MAX_EVENTS));
         }
@@ -55,7 +57,7 @@ export function useMahjong(url: string = WS_URL) {
         setYourTurn(false);
         setAdvice(null);
         adviceRef.current = null;
-        setResult({ result: msg.result, state: msg.state });
+        setResult({ result: msg.result, state: msg.state, next: msg.match });
       } else if (msg.type === "error") {
         setError(msg.message);
       }
@@ -90,6 +92,7 @@ export function useMahjong(url: string = WS_URL) {
     [send],
   );
 
+  // 打下一局（一將打完的話 server 會自動開新的一將）
   const newGame = useCallback(() => {
     setResult(null);
     setEvents([]);
@@ -97,8 +100,15 @@ export function useMahjong(url: string = WS_URL) {
     send({ type: "new_game" });
   }, [send]);
 
+  const newMatch = useCallback(() => {
+    setResult(null);
+    setEvents([]);
+    setDecisions([]);
+    send({ type: "new_match" });
+  }, [send]);
+
   return {
-    status, state, legal, yourTurn, events, result, error, advice, decisions,
-    sendAction, newGame, reconnect: connect,
+    status, state, legal, yourTurn, events, result, error, advice, decisions, match,
+    sendAction, newGame, newMatch, reconnect: connect,
   };
 }

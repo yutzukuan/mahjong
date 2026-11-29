@@ -129,11 +129,16 @@ async def main(url: str) -> None:
                 if not r["winners"]:
                     print("流局")
                 for sc in r["scores"]:
-                    items = "、".join(f"{n} {t}" for n, t in sc["items"])
-                    print(f"{SEAT_LABEL[sc['seat']]} 胡：{sc['tai']} 台（{items}）")
+                    items = "、".join(f"{n} {t}" for n, t in sc["items"] + sc["dealer_items"])
+                    print(f"{SEAT_LABEL[sc['seat']]} 胡：{sc['total_tai']} 台（{items}）")
+                    for pay in sc["payments"]:
+                        print(f"  {SEAT_LABEL[pay['from']]}付 {pay['tai']} 台 = {pay['points']} 點")
                 for s, h in enumerate(msg["state"]["all_hands"]):
-                    print(f"{SEAT_LABEL[s]}：{fmt(h)}")
-                if (await ask("再一局？(y/n) ")).lower() != "y":
+                    print(f"{SEAT_LABEL[s]}：{fmt(h)}　這局 {r['points'][s]:+g}　累計 {msg['match']['totals'][s]:+g}")
+                m = msg["match"]
+                if m["over"]:
+                    print("一將打完了")
+                if (await ask("下一局？(y/n) ")).lower() != "y":
                     return
                 await ws.send(json.dumps({"type": "new_game"}))
             elif msg["type"] == "error":

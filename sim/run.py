@@ -1,4 +1,4 @@
-"""批次模擬：四家都用同一種 agent，統計勝率與速度。
+"""批次模擬：四家都用同一種 agent，統計勝率與速度。莊家照一將的規則輪替、連莊。
 
 python -m sim.run --games 200                     # 四家規則 bot，失誤率 0
 python -m sim.run --games 200 --noise 0 0 0.3 0.3 # 各家失誤率不同
@@ -13,6 +13,7 @@ from collections import Counter
 from agents.random_agent import RandomAgent
 from agents.rule_agent import RuleAgent
 from core.env import MahjongEnv
+from core.match import Match
 
 SEAT_NAMES = ["自家", "下家", "對家", "上家"]
 
@@ -34,14 +35,21 @@ def main() -> None:
     reasons, wins, deal_in, turns = Counter(), Counter(), Counter(), []
     points = [0.0] * 4
     tai_counts: Counter = Counter()
+    match = Match()
+    matches, dealer_hands, dealer_kept, max_streak = 1, 0, 0, 0
     t0 = time.perf_counter()
     for g in range(args.games):
-        # 莊家輪流，避免莊家多摸一張的優勢集中在同一家
-        env.reset(seed=args.seed + g, dealer=g % 4)
+        if match.over:
+            match, matches = Match(), matches + 1
+        match.start_hand(env, seed=args.seed + g)
+        max_streak = max(max_streak, env.streak)
         while not env.done:
             s = env.current
             env.step(agents[s].act(env.observe(s), env.legal_actions(s)))
         r = env.result
+        match.finish_hand(r)
+        dealer_hands += 1
+        dealer_kept += r["dealer_continues"]
         reasons[r["reason"]] += 1
         for w in r["winners"]:
             wins[w] += 1
@@ -49,6 +57,8 @@ def main() -> None:
             points[s] += r["points"][s]
         for sc in r["scores"]:
             for name, _ in sc["items"]:
+                tai_counts[name] += 1
+            for name, _ in sc["dealer_items"][:1]:  # 只數「莊家」，連N拉N 名稱會變
                 tai_counts[name] += 1
         if r["reason"] == "ron":
             deal_in[r["loser"]] += 1
@@ -66,6 +76,7 @@ def main() -> None:
     if tai_counts:
         common = "、".join(f"{k} {v}" for k, v in tai_counts.most_common(8))
         print(f"最常出現的台型：{common}")
+    print(f"連莊率 {dealer_kept / dealer_hands:.1%}　最長連莊 {max_streak}　打到第 {matches} 將")
     print(f"平均摸牌次數：{sum(turns) / n:.1f}")
 
 

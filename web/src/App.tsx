@@ -28,8 +28,10 @@ const TOP = 2;
 const LEFT = 3;
 
 export default function App() {
-  const { status, state, legal, yourTurn, events, result, error, advice, decisions, sendAction, newGame, reconnect } =
-    useMahjong();
+  const {
+    status, state, legal, yourTurn, events, result, error, advice, decisions, match,
+    sendAction, newGame, newMatch, reconnect,
+  } = useMahjong();
   const [selected, setSelected] = useState<number | null>(null);
   const [mode, setMode] = useState<HintMode>(loadHintMode);
   const changeMode = (m: HintMode) => {
@@ -154,7 +156,11 @@ export default function App() {
               <Pond position="top" tiles={state.discards[TOP]} highlightLast={lastDiscardSeat === TOP} />
               <Pond position="left" tiles={state.discards[LEFT]} highlightLast={lastDiscardSeat === LEFT} />
               <div className="center__info">
-                <span className="center__round">{WINDS[state.round_wind - 27]}風局</span>
+                <span className="center__round">{WINDS[state.round_wind - 27]}風圈</span>
+                <span>
+                  {match ? `第 ${match.hand_no + 1} 局，` : ""}
+                  {SEAT_LABEL[state.dealer]}當莊{state.streak > 0 ? ` 連 ${state.streak}` : ""}
+                </span>
                 <span>剩 {state.live_remaining} 張</span>
                 <span>第 {roundOf(state.turn)} 巡</span>
               </div>
@@ -245,7 +251,15 @@ export default function App() {
         />
       </SidePanel>
 
-      {result && <GameOver result={result.result} state={result.state} onNewGame={newGame} />}
+      {result && (
+        <GameOver
+          result={result.result}
+          state={result.state}
+          next={result.next}
+          onNewGame={newGame}
+          onNewMatch={newMatch}
+        />
+      )}
 
       {status === "closed" && (
         <div className="banner" role="alert">

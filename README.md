@@ -1,4 +1,4 @@
-# 台灣麻將出牌推薦系統（W3＋W2 補完：台數、MIGI）
+# 台灣麻將出牌推薦系統（W3＋W2 補完：台數、MIGI、打一將）
 
 ## 安裝
 
@@ -14,6 +14,7 @@ pip install -r requirements.txt
 |---|---|
 | `core/scoring.py` | 台數計算 |
 | `core/env.py` | MIGI、一炮三響、八仙過海、七搶一、結算 |
+| `core/match.py` | 打一將：莊家輪替、連莊、圈風、累計輸贏 |
 
 **同時胡**：兩家胡同一張是截胡，離放槍者最近的下家胡；三家都胡是一炮三響，三家都算胡，放槍者各賠。
 
@@ -21,11 +22,12 @@ pip install -r requirements.txt
 喊完牌就鎖住，只能摸什麼打什麼，也不能吃碰槓；遇到胡的牌一定要胡。胡了加 8 台。
 MIGI 不另算門清或門清自摸，自摸照算 1 台。只等第五張（手上已有四張）的牌不算聽牌。
 
-**台數表**（不算天胡、地胡；連莊要等有「打一整將」再做）
+**台數表**（不算天胡、地胡；台麻沒有河底撈魚）
 
 | 台 | 台型 |
 |---|---|
-| 1 | 莊家、門清、自摸、獨聽、槓上開花、海底撈月、河底撈魚、三元牌（每組）、門風、圈風、正花（每張） |
+| 1 | 莊家、門清、自摸、獨聽、槓上開花、海底撈月、三元牌（每組）、門風、圈風、正花（每張） |
+| 2N | 連 N 拉 N（莊家連莊 N 次） |
 | 2 | 平胡、全求人、三暗刻、花槓 |
 | 3 | 門清自摸（取代門清＋自摸） |
 | 4 | 碰碰胡、混一色、小三元 |
@@ -33,8 +35,18 @@ MIGI 不另算門清或門清自摸，自摸照算 1 台。只等第五張（手
 | 8 | 清一色、大三元、小四喜、五暗刻、八仙過海、七搶一、MIGI |
 | 16 | 大四喜、字一色 |
 
-莊家台只在莊家胡或莊家付錢時才加。每筆支付 = 底 1 + 台數，四家加起來是 0；
-`env.step()` 回傳的 reward 就是這個數字。尚未實作：搶槓胡、連莊。
+**莊家台**（莊家 1 + 連 N 拉 N 2N）只算在跟莊家有關的那幾筆：莊家胡，三家都付；
+別人胡，只有莊家付的那筆加。例如莊家連 2 放槍給 3 台的牌，要付 3 + 1 + 4 = 8 台。
+
+**輸贏**：每筆支付 = 底 3 點 + 台數 × 1 點，四家加起來是 0；`env.step()` 回傳的 reward 就是這個數字。
+要改底或每台的點數，改 `core/scoring.py` 的 `BASE_POINTS`、`TAI_POINTS`。
+
+**打一將**：一條連線就是一將，東、南、西、北四圈，每圈四家各當一次莊。
+- 莊家胡（一炮三響裡有莊家也算）或流局 → 連莊
+- 其他情況 → 下莊，莊家換下家；轉回起莊的人就換下一圈
+- 北風圈打完一將結束，按「下一局」會自動開新的一將
+
+尚未實作：搶槓胡。
 
 動作多了一個 `43 = MIGI`，總共 44 個（0–42 和以前一樣）。
 
@@ -60,7 +72,7 @@ python -m sim.run --games 200 --noise 0 0 0.3 0.3   # 比較不同失誤率
 ## 確認環境正常
 
 ```bash
-pytest                                   # 67 個測試全過
+pytest                                   # 75 個測試全過
 python -m sim.run_random --games 1000    # 批次跑一千局
 python -m sim.run_random --games 1 --verbose   # 印出一局牌譜
 ```
@@ -80,8 +92,8 @@ npm run dev
 
 瀏覽器開 http://localhost:5173 。點一張牌選取，再點一次或按 Enter 打出；左右鍵也能選牌。
 
-網址加 `?seed=數字` 會發出同一副牌，demo 時很好用。例如 http://localhost:5173/?seed=2001
-是莊家開局就能喊 MIGI 的牌（2624、3065 也是）。
+網址加 `?seed=數字` 會發出同一串牌（第 k 局用 seed + k），demo 時很好用。
+例如 http://localhost:5173/?seed=2001 第一局是莊家開局就能喊 MIGI 的牌（2624、3065 也是）。
 
 ## 只跑 server 並用終端機玩
 
@@ -105,7 +117,7 @@ python -m scripts.ws_client              # 終端機 2
    "hand": [0,0,3,...],          "last_drawn": 12,
    "hand_sizes": [17,16,16,16],  "discards": [[...],[...],[...],[...]],
    "flowers": [[...],...],       "melds": [[],[],[],[]],
-   "live_remaining": 42,         "turn": 7,  "dealer": 0,  "current": 0 },
+   "live_remaining": 42,         "turn": 7,  "dealer": 0,  "streak": 0,  "current": 0 },
  "legal": [0, 2, 12, 41],
  "your_turn": true,
  "advice": {"kind": "discard", "action": 27, "explain": "打東和打八條都是一向聽，但…",
@@ -113,10 +125,17 @@ python -m scripts.ws_client              # 終端機 2
                          "best": true, "note": "推薦"}, ...],
             "best_tiles": [27], "shanten": 1},
  "events": [{"type": "discard", "seat": 3, "tile": 5},
-            {"type": "draw", "seat": 0, "tile": 12}]}
+            {"type": "draw", "seat": 0, "tile": 12}],
+ "match": {"hand_no": 0, "dealer": 0, "round_wind": 27, "streak": 0, "totals": [0,0,0,0], "over": false}}
 
-{"type": "game_over", "result": {"winner": 0, "reason": "tsumo", ...},
- "state": {..., "all_hands": [[...],[...],[...],[...]]}}
+{"type": "game_over",
+ "result": {"winners": [0], "reason": "tsumo", "dealer": 0, "streak": 0, "dealer_continues": true,
+            "scores": [{"seat": 0, "tai": 4, "items": [["門清自摸", 3], ["獨聽", 1]],
+                        "dealer_items": [["莊家", 1]], "total_tai": 5,
+                        "payments": [{"from": 1, "tai": 5, "points": 8, "dealer_items": [["莊家", 1]]}, ...]}],
+            "points": [24, -8, -8, -8], ...},
+ "state": {..., "all_hands": [[...],[...],[...],[...]]},
+ "match": {"hand_no": 1, "dealer": 0, "streak": 1, "totals": [24,-8,-8,-8], ...}}
 
 {"type": "error", "message": "..."}
 ```
@@ -137,14 +156,17 @@ python -m scripts.ws_client              # 終端機 2
 - 優先權：胡 > 碰、槓 > 吃；兩家同時胡同一張，離放槍者最近的下家優先（截胡）
 - 吃只能吃上家；碰或吃之後直接打牌，槓之後從牌尾補一張
 - 暗槓、加槓只能在剛摸牌時宣告；同時有多個可槓時，剛摸的那張優先，否則選編號最小的
-- 尚未實作：搶槓胡、八仙過海、七搶一、台數
+- 尚未實作：搶槓胡
 
 **client → server**
 
 ```json
 {"type": "action", "action": 12}
-{"type": "new_game"}
+{"type": "new_game"}     // 打下一局（一將結束會自動開新的一將）
+{"type": "new_match"}    // 重開一將
 ```
+
+`game_over` 裡的 `match` 已經是下一局的莊家、圈風、連莊數，以及包含這局的累計輸贏。
 
 牌 id 對應名稱：`GET http://localhost:8000/api/tiles`
 

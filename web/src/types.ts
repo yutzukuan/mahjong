@@ -9,15 +9,28 @@ export interface Meld {
 
 export interface Payment {
   from: number;
-  tai: number; // 含莊家台
-  dealer: boolean;
+  tai: number; // 這筆的台數，含莊家台
+  points: number; // 底 3 + 台數
+  dealer_items: [string, number][]; // 這筆有算的莊家台（莊家、連N拉N），沒有就是空的
 }
 
 export interface Score {
   seat: number;
-  tai: number; // 不含莊家台
+  tai: number; // 手牌的台，不含莊家台
   items: [string, number][];
+  dealer_items: [string, number][]; // 胡的人是莊家才有
+  total_tai: number; // tai + 胡的人自己的莊家台
   payments: Payment[];
+}
+
+/** 一將的進度：game_over 時已經是「下一局」的莊家、圈風、連莊數 */
+export interface MatchInfo {
+  hand_no: number;
+  dealer: number;
+  round_wind: number;
+  streak: number;
+  totals: number[];
+  over: boolean;
 }
 
 export interface GameResult {
@@ -28,7 +41,10 @@ export interface GameResult {
   turn: number;
   loser: number | null;
   scores: Score[];
-  points: number[]; // 每家輸贏：每筆支付 = 底 1 + 台數
+  points: number[]; // 每家輸贏：每筆支付 = 底 3 + 台數
+  dealer: number;
+  streak: number;
+  dealer_continues: boolean;
 }
 
 export interface GameState {
@@ -38,6 +54,7 @@ export interface GameState {
   pending: { tile: number; from: number } | null; // 有人打牌、等你決定吃碰槓胡時才有
   dealer: number;
   round_wind: number;
+  streak: number; // 莊家連莊幾次
   turn: number;
   wall_remaining: number;
   live_remaining: number;
@@ -129,6 +146,7 @@ export type ServerMsg =
       your_turn: boolean;
       advice: Advice | null;
       events: GameEvent[];
+      match: MatchInfo;
     }
-  | { type: "game_over"; result: GameResult; state: GameState }
+  | { type: "game_over"; result: GameResult; state: GameState; match: MatchInfo }
   | { type: "error"; message: string };

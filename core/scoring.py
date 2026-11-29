@@ -1,8 +1,9 @@
-"""台數計算（常見台數表，不算天胡、地胡；連莊等「打一整將」時再加）。
+"""台數計算（常見台數表，不算天胡、地胡）。
 
 | 台 | 台型 |
 |----|------|
-| 1  | 莊家、門清、自摸、獨聽、槓上開花、海底撈月、河底撈魚、三元牌（每組）、門風、圈風、正花（每張） |
+| 1  | 莊家、門清、自摸、獨聽、槓上開花、海底撈月、三元牌（每組）、門風、圈風、正花（每張） |
+| 2N | 連 N 拉 N（莊家連莊 N 次） |
 | 2  | 平胡、全求人、三暗刻、花槓（春夏秋冬或梅蘭竹菊集滿一組） |
 | 3  | 門清自摸（取代門清＋自摸） |
 | 4  | 碰碰胡、混一色、小三元 |
@@ -13,7 +14,12 @@
 MIGI：喊了 MIGI 的牌一定是門清，所以不另算門清或門清自摸；自摸照算 1 台。
 
 同一手牌可能有好幾種拆法（例如 一一一二二二三三三萬 可以拆成三個刻子或三個順子），
-全部拆法都算一次，取台數最高的。莊家台跟付錢的人有關，在 env 結算時才加。
+全部拆法都算一次，取台數最高的。
+
+莊家台（莊家 1 + 連 N 拉 N 2N）跟付錢的人有關，不在 score_hand 裡：
+莊家胡的話三家都要付；別人胡的話只有莊家那筆要付。由 dealer_items() 給，env 結算時加。
+
+輸贏點數：每筆支付 = 底 BASE_POINTS + 台數 × TAI_POINTS。
 """
 from __future__ import annotations
 
@@ -25,7 +31,8 @@ from .tiles import FLOWER_BASE, NUM_TILE_TYPES
 
 DRAGONS = (31, 32, 33)
 WINDS = (27, 28, 29, 30)
-BASE_TAI = 1  # 底：每次付錢都先付 1，再加台數，讓沒有台的胡牌也有分
+BASE_POINTS = 3  # 底：每筆支付先付 3 點
+TAI_POINTS = 1   # 每台 1 點
 
 Item = tuple[str, int]
 
@@ -42,9 +49,21 @@ class WinContext:
     tsumo: bool
     migi: bool = False
     kong_replacement: bool = False       # 槓完補的牌自摸
-    last_tile: bool = False              # 牌牆摸完的最後一張
+    last_tile: bool = False              # 摸到牌牆最後一張（海底撈月）
     special: str | None = None           # "eight_flowers" | "seven_rob_one"
     items: list[Item] = field(default_factory=list)
+
+
+def dealer_items(streak: int) -> list[Item]:
+    """莊家台：莊家 1 台，連莊 N 次再加「連 N 拉 N」2N 台。"""
+    items: list[Item] = [("莊家", 1)]
+    if streak > 0:
+        items.append((f"連{streak}拉{streak}", 2 * streak))
+    return items
+
+
+def payment_points(tai: int) -> int:
+    return BASE_POINTS + TAI_POINTS * tai
 
 
 def seat_wind(seat: int, dealer: int) -> int:
@@ -125,8 +144,8 @@ def _common_items(ctx: WinContext, single_wait: bool) -> list[Item]:
         items.append(("獨聽", 1))
     if ctx.tsumo and ctx.kong_replacement:
         items.append(("槓上開花", 1))
-    if ctx.last_tile:
-        items.append(("海底撈月", 1) if ctx.tsumo else ("河底撈魚", 1))
+    if ctx.last_tile and ctx.tsumo:  # 台麻沒有河底撈魚
+        items.append(("海底撈月", 1))
 
     w = (ctx.seat - ctx.dealer) % 4
     own = [f for f in ctx.flowers if f in (FLOWER_BASE + w, FLOWER_BASE + 4 + w)]

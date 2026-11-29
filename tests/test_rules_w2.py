@@ -47,11 +47,12 @@ def test_dealer_tai_only_when_dealer_involved():
     env = setup({2: [S9, EAST], 1: WAIT_S9}, 2)   # 莊家是 0，沒參與
     env.step(S9)
     env.step(A_WIN)
-    assert env.result["scores"][0]["payments"][0]["dealer"] is False
+    assert env.result["scores"][0]["payments"][0]["dealer_items"] == []
     env = setup({0: [S9, EAST], 1: WAIT_S9}, 0)   # 莊家放槍
     env.step(S9)
     env.step(A_WIN)
-    assert env.result["scores"][0]["payments"][0]["dealer"] is True
+    pay = env.result["scores"][0]["payments"][0]
+    assert [tuple(x) for x in pay["dealer_items"]] == [("莊家", 1)]
 
 
 def test_migi_declare_lock_and_must_win():
