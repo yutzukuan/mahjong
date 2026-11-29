@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { GameResult, GameState, MatchInfo, Payment } from "../types";
-import { SEAT_LABEL, WINDS, roundOf } from "../tiles";
+import { SEAT_LABEL, WINDS, roundOf, tileName } from "../tiles";
 import { endText } from "./SidePanel";
 import { Tile } from "./Tile";
 
@@ -41,6 +41,13 @@ export function GameOver({ result, state, next, onNewGame, onNewMatch, onShowMat
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => btn.current?.focus(), []);
   const winners = new Set(result.winners);
+  const winTile = result.winning_tile;
+  /** 胡牌的人：把胡的那張從手牌拿出來，另外放在最後標示（一炮三響時只有第一家的手牌裡有實體牌） */
+  const winHand = (hand: number[], seat: number) => {
+    if (!winners.has(seat) || winTile === null) return hand;
+    const i = hand.indexOf(winTile);
+    return i < 0 ? hand : [...hand.slice(0, i), ...hand.slice(i + 1)];
+  };
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="go-title">
@@ -85,7 +92,7 @@ export function GameOver({ result, state, next, onNewGame, onNewMatch, onShowMat
                 )}
               </span>
               <span className="result__tiles">
-                {hand.map((t, i) => (
+                {winHand(hand, seat).map((t, i) => (
                   <Tile key={i} id={t} size="sm" />
                 ))}
                 {state.melds[seat].map((m, i) => (
@@ -98,6 +105,12 @@ export function GameOver({ result, state, next, onNewGame, onNewMatch, onShowMat
                 {state.flowers[seat].map((f) => (
                   <Tile key={`f${f}`} id={f} size="sm" />
                 ))}
+                {winners.has(seat) && winTile !== null && (
+                  <span className="result__win" aria-label={`胡的牌：${tileName(winTile)}`}>
+                    <Tile id={winTile} size="sm" recent />
+                    <span className="result__win-tag">{result.reason === "ron" ? "胡" : "自摸"}</span>
+                  </span>
+                )}
               </span>
               <span className={`result__pts ${tone(result.points[seat])}`}>{signed(result.points[seat])}</span>
               <span className={`result__pts result__total ${tone(next.totals[seat])}`}>{signed(next.totals[seat])}</span>
