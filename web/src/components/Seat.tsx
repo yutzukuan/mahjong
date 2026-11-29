@@ -6,6 +6,7 @@ interface Props {
   label: string;
   wind: string;
   isDealer: boolean;
+  streak: number; // 莊家連莊幾次
   isTurn: boolean;
   migi: boolean;
   handSize: number;
@@ -14,13 +15,13 @@ interface Props {
   revealed: number[] | null;
 }
 
-export function Seat({ position, label, wind, isDealer, isTurn, migi, handSize, flowers, melds, revealed }: Props) {
+export function Seat({ position, label, wind, isDealer, streak, isTurn, migi, handSize, flowers, melds, revealed }: Props) {
   return (
     <section className={`seat seat--${position}${isTurn ? " is-turn" : ""}`} aria-label={label}>
       <header className="seat__name">
         <span>{label}</span>
         <span className="seat__wind">{wind}</span>
-        {isDealer && <span className="seat__dealer">莊</span>}
+        {isDealer && <span className="seat__dealer">莊{streak > 0 ? ` 連${streak}` : ""}</span>}
         {migi && <span className="seat__migi">MIGI</span>}
       </header>
       <div className="seat__hand">

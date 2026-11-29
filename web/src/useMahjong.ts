@@ -26,6 +26,7 @@ export function useMahjong(url: string = WS_URL) {
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [result, setResult] = useState<{ result: GameResult; state: GameState; next: MatchInfo } | null>(null);
   const [match, setMatch] = useState<MatchInfo | null>(null);
+  const [dealSerial, setDealSerial] = useState(0); // 每發一局牌 +1，前端用來播擲骰動畫
   const [error, setError] = useState<string | null>(null);
   const [advice, setAdvice] = useState<Advice | null>(null);
   const [decisions, setDecisions] = useState<Decision[]>([]);
@@ -55,6 +56,7 @@ export function useMahjong(url: string = WS_URL) {
         adviceRef.current = msg.advice;
         setError(null);
         setMatch(msg.match);
+        if (msg.events.some((ev) => ev.type === "deal_done")) setDealSerial((n) => n + 1);
         if (msg.events.length) {
           setEvents((prev) => [...prev, ...msg.events].slice(-MAX_EVENTS));
         }
@@ -115,7 +117,7 @@ export function useMahjong(url: string = WS_URL) {
   }, [send]);
 
   return {
-    status, state, legal, yourTurn, events, result, error, advice, decisions, match,
+    status, state, legal, yourTurn, events, result, error, advice, decisions, match, dealSerial,
     sendAction, newGame, newMatch, reconnect: connect,
   };
 }

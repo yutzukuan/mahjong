@@ -8,7 +8,7 @@ import { Pond } from "./components/Pond";
 import { Seat } from "./components/Seat";
 import { SidePanel } from "./components/SidePanel";
 import { Tile } from "./components/Tile";
-import { WallRing } from "./components/WallRing";
+import { type DicePhase, WallRing } from "./components/WallRing";
 import {
   A_KONG_ADD,
   A_KONG_CLOSED,
@@ -31,9 +31,22 @@ const LEFT = 3;
 
 export default function App() {
   const {
-    status, state, legal, yourTurn, events, result, error, advice, decisions, match,
+    status, state, legal, yourTurn, events, result, error, advice, decisions, match, dealSerial,
     sendAction, newGame, newMatch, reconnect,
   } = useMahjong();
+
+  // 每局開始先播擲骰：rolling 1.2 秒 → 顯示點數和開門處 1.6 秒 → 平常
+  const [dicePhase, setDicePhase] = useState<DicePhase>("idle");
+  useEffect(() => {
+    if (!dealSerial) return;
+    setDicePhase("rolling");
+    const t1 = window.setTimeout(() => setDicePhase("open"), 1200);
+    const t2 = window.setTimeout(() => setDicePhase("idle"), 2800);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [dealSerial]);
   const [selected, setSelected] = useState<number | null>(null);
   const [showMatch, setShowMatch] = useState(false); // 一將結算畫面
   const [mode, setMode] = useState<HintMode>(loadHintMode);
@@ -138,6 +151,7 @@ export default function App() {
       label: SEAT_LABEL[seat],
       wind: seatWind(seat, state.dealer),
       isDealer: state.dealer === seat,
+      streak: state.streak,
       isTurn: state.current === seat,
       migi: state.migi[seat],
       handSize: state.hand_sizes[seat],
@@ -156,27 +170,44 @@ export default function App() {
             <Seat position="right" {...seatProps(RIGHT)!} />
 
             <div className="center">
-              <Pond position="top" tiles={state.discards[TOP]} highlightLast={lastDiscardSeat === TOP} />
-              <Pond position="left" tiles={state.discards[LEFT]} highlightLast={lastDiscardSeat === LEFT} />
-              <WallRing wall={state.wall_info}>
-                <span className="center__round">{WINDS[state.round_wind - 27]}風圈</span>
-                <span>
-                  {match ? `第 ${match.hand_no + 1} 局，` : ""}
-                  {SEAT_LABEL[state.dealer]}當莊{state.streak > 0 ? ` 連 ${state.streak}` : ""}
-                </span>
-                <span>
-                  剩 {state.live_remaining} 張，第 {roundOf(state.turn)} 巡
-                </span>
-              </WallRing>
-              <Pond position="right" tiles={state.discards[RIGHT]} highlightLast={lastDiscardSeat === RIGHT} />
-              <Pond position="bottom" tiles={state.discards[ME]} highlightLast={lastDiscardSeat === ME} />
+              <WallRing
+                wall={state.wall_info}
+                dealer={state.dealer}
+                phase={dicePhase}
+                ponds={{
+                  top: <Pond position="top" tiles={state.discards[TOP]} highlightLast={lastDiscardSeat === TOP} />,
+                  left: <Pond position="left" tiles={state.discards[LEFT]} highlightLast={lastDiscardSeat === LEFT} />,
+                  right: (
+                    <Pond position="right" tiles={state.discards[RIGHT]} highlightLast={lastDiscardSeat === RIGHT} />
+                  ),
+                  bottom: <Pond position="bottom" tiles={state.discards[ME]} highlightLast={lastDiscardSeat === ME} />,
+                }}
+                info={
+                  <>
+                    <span className="center__round">
+                      {WINDS[state.round_wind - 27]}風圈{match && <small>第 {match.hand_no + 1} 局</small>}
+                    </span>
+                    <span className="center__dealer">
+                      {SEAT_LABEL[state.dealer]}莊{state.streak > 0 ? `・連 ${state.streak}` : ""}
+                    </span>
+                    <span>
+                      剩 {state.live_remaining} 張・{roundOf(state.turn)} 巡
+                    </span>
+                    <span className="center__dice">
+                      骰 {state.wall_info.dice.reduce((x, y) => x + y, 0)}・{SEAT_LABEL[state.wall_info.open_seat]}開門
+                    </span>
+                  </>
+                }
+              />
             </div>
 
             <section className={`self${state.current === ME ? " is-turn" : ""}`} aria-label="你">
               <div className="self__bar">
                 <span className="self__name">
                   你 <span className="seat__wind">{seatWind(ME, state.dealer)}</span>
-                  {state.dealer === ME && <span className="seat__dealer">莊</span>}
+                  {state.dealer === ME && (
+                    <span className="seat__dealer">莊{state.streak > 0 ? ` 連${state.streak}` : ""}</span>
+                  )}
                   {state.migi[ME] && <span className="seat__migi">MIGI</span>}
                 </span>
                 <span className="self__status" aria-live="polite">

@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import type { WallInfo } from "../types";
 import { SEAT_LABEL } from "../tiles";
+import { Die, RollingDice } from "./Dice";
 
 /**
- * 桌子中央的牌墩：四家面前各 18 墩，每墩上下兩張，共 144 張。
+ * 桌子中央：四道牌墩（各 18 墩，每墩上下兩張，共 144 張），牌河和牌局資訊在牌墩裡面。
  *
  * 從上往下看，順時針的順序是 你(0) → 上家(3) → 對家(2) → 下家(1)。
  * 每道牌墩的 p = 0 是牌墩主人右手邊那一端，順時針往主人左手邊走。
@@ -55,50 +56,87 @@ const LAYOUT: { seat: number; side: Side; reverse: boolean }[] = [
   { seat: 0, side: "bottom", reverse: true },
 ];
 
+/** 開局動畫的階段：rolling 骰子在滾、open 顯示點數並標出開門處、idle 平常 */
+export type DicePhase = "idle" | "rolling" | "open";
+
 interface Props {
   wall: WallInfo;
-  children: ReactNode; // 中間的牌局資訊
+  dealer: number;
+  phase: DicePhase;
+  info: ReactNode; // 平常中間顯示的牌局資訊
+  ponds: Record<Side, ReactNode>;
 }
 
-export function WallRing({ wall, children }: Props) {
-  const sides = buildWall(wall);
+export function WallRing({ wall, dealer, phase, info, ponds }: Props) {
+  // 擲骰時牌還沒發，牌墩是滿的
+  const shown = phase === "idle" ? wall : { ...wall, front_taken: 0, back_taken: 0 };
+  const sides = buildWall(shown);
   const total = wall.dice.reduce((a, b) => a + b, 0);
   const left = TILES - wall.front_taken - wall.back_taken;
 
   return (
     <div
-      className="wallring"
+      className={`wallring wallring--${phase}`}
       role="group"
       aria-label={`牌墩，還有 ${left} 張；骰子 ${wall.dice.join("、")} 共 ${total} 點，在${SEAT_LABEL[wall.open_seat]}面前開門`}
     >
       {LAYOUT.map(({ seat, side, reverse }) => {
         const stacks = reverse ? [...sides[seat]].reverse() : sides[seat];
         return (
-          <div key={side} className={`wall wall--${side}`} aria-hidden="true">
+          <div
+            key={side}
+            className={`wall wall--${side}${phase === "open" && seat === wall.open_seat ? " is-opening" : ""}`}
+            aria-hidden="true"
+          >
             {stacks.map((st, i) => (
               <span
                 key={i}
                 className={[
                   "stack",
                   `stack--${st.n}`,
-                  st.reserved ? "is-reserved" : "",
-                  st.head ? "is-head" : "",
+                  st.reserved && phase === "idle" ? "is-reserved" : "",
+                  st.head && phase === "idle" ? "is-head" : "",
                   st.open ? "is-open" : "",
                 ]
                   .filter(Boolean)
                   .join(" ")}
               >
-                {st.open && <span className="stack__door">門</span>}
+                {st.open && phase !== "rolling" && <span className="stack__door">門</span>}
               </span>
             ))}
           </div>
         );
       })}
+
       <div className="wallring__inner">
-        {children}
-        <span className="wallring__dice" title="骰子點數從莊家開始逆時針數，決定在誰面前開門">
-          骰 {wall.dice.join("・")} → {SEAT_LABEL[wall.open_seat]}開門
-        </span>
+        <div className="wallring__pond wallring__pond--top">{ponds.top}</div>
+        <div className="wallring__pond wallring__pond--left">{ponds.left}</div>
+        <div className="wallring__pond wallring__pond--right">{ponds.right}</div>
+        <div className="wallring__pond wallring__pond--bottom">{ponds.bottom}</div>
+        <div className="wallring__info" aria-live="polite">
+          {phase === "rolling" && (
+            <>
+              <RollingDice />
+              <span>{SEAT_LABEL[dealer]}當莊</span>
+              <span>擲骰中…</span>
+            </>
+          )}
+          {phase === "open" && (
+            <>
+              <span className="dice">
+                {wall.dice.map((v, i) => (
+                  <Die key={i} value={v} />
+                ))}
+              </span>
+              <b className="wallring__total">{total} 點</b>
+              <span>從莊家{SEAT_LABEL[dealer]}數 {total}</span>
+              <span>
+                → <b>{SEAT_LABEL[wall.open_seat]}</b>面前開門
+              </span>
+            </>
+          )}
+          {phase === "idle" && info}
+        </div>
       </div>
     </div>
   );

@@ -7,6 +7,7 @@
 環境變數
     MAHJONG_BOT_DELAY   bot 出牌前等幾秒（預設 0.6）
     MAHJONG_BOT_NOISE   三家 bot 的失誤率，逗號分隔（預設 0.1,0.2,0.3）
+    MAHJONG_DICE_DELAY  每局開始等幾秒讓前端播擲骰動畫，bot 才開始動（預設 2.8）
 """
 from __future__ import annotations
 
@@ -36,6 +37,10 @@ app.add_middleware(
 
 def bot_delay() -> float:
     return float(os.getenv("MAHJONG_BOT_DELAY", "0.6"))
+
+
+def dice_delay() -> float:
+    return float(os.getenv("MAHJONG_DICE_DELAY", "2.8"))
 
 
 def make_bots() -> dict[int, RuleAgent]:
@@ -79,6 +84,7 @@ async def send_state(ws: WebSocket, env: MahjongEnv, match: Match, cursor: int) 
 async def run_game(ws: WebSocket, env: MahjongEnv, bots: dict, match: Match) -> None:
     match.start_hand(env)
     cursor = await send_state(ws, env, match, 0)
+    await asyncio.sleep(dice_delay())  # 前端在播擲骰動畫；玩家是莊家的話這段時間送來的動作會排隊
     while not env.done:
         seat = env.current
         if seat == HUMAN_SEAT:

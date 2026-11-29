@@ -80,7 +80,9 @@ export function GameOver({ result, state, next, onNewGame, onNewMatch, onShowMat
             <li key={seat} className={winners.has(seat) ? "is-winner" : ""}>
               <span className="result__who">
                 {SEAT_LABEL[seat]}
-                {seat === result.dealer && <span className="seat__dealer">莊</span>}
+                {seat === result.dealer && (
+                  <span className="seat__dealer">莊{result.streak > 0 ? ` 連${result.streak}` : ""}</span>
+                )}
               </span>
               <span className="result__tiles">
                 {hand.map((t, i) => (
