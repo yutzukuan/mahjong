@@ -110,6 +110,10 @@ class MahjongEnv:
         wall = build_wall()
         self.rng.shuffle(wall)
         self.wall: deque[int] = deque(wall)
+        # 擲骰開門：只影響牌墩的畫法（從哪裡開始摸），不影響牌序，同一個 seed 發的牌不變
+        self.dice = [self.rng.randint(1, 6) for _ in range(3)]
+        self.front_taken = 0              # 從牌頭摸走幾張
+        self.back_taken = 0               # 從牌尾補走幾張（補花、槓）
         self.players = [Player() for _ in range(NUM_SEATS)]
         self.dealer = dealer
         self.round_wind = round_wind
@@ -240,6 +244,7 @@ class MahjongEnv:
             "wall_remaining": len(self.wall),
             "live_remaining": max(0, len(self.wall) - self.reserved_tiles),
             "discard_count": self.discard_count,
+            "wall_info": self.wall_info(),
             "hand": counts_to_tiles(me.hand),
             "hand_counts": me.hand.astype(int).tolist(),
             "last_drawn": self.last_drawn if (my_turn and self.just_drew) else None,
@@ -251,6 +256,24 @@ class MahjongEnv:
             "migi_pending": self.migi_pending == seat,
             "all_hands": [counts_to_tiles(q.hand) for q in ps] if reveal_all else None,
             "result": self.result,
+        }
+
+    def wall_info(self) -> dict:
+        """畫牌墩用。
+
+        四家面前各一道 18 墩（每墩上下兩張）。骰子點數和從莊家開始逆時針數
+        （莊家 1、下家 2、對家 3、上家 4、莊家 5…）決定在誰面前開門，
+        再從那道牌墩的右端（以牌墩主人看）數過點數那麼多墩，從下一墩開始順時針摸。
+        開門處右邊的牌墩就是牌尾，補花、槓從那裡補。
+        """
+        total = sum(self.dice)
+        return {
+            "dice": list(self.dice),
+            "open_seat": (self.dealer + total - 1) % NUM_SEATS,
+            "open_stack": total,
+            "front_taken": self.front_taken,
+            "back_taken": self.back_taken,
+            "reserved": self.reserved_tiles,
         }
 
     def total_tiles(self) -> int:
@@ -452,7 +475,11 @@ class MahjongEnv:
 
     # -------------------------------------------------------------- 摸牌
     def _take(self, from_back: bool) -> int:
-        return self.wall.pop() if from_back else self.wall.popleft()
+        if from_back:
+            self.back_taken += 1
+            return self.wall.pop()
+        self.front_taken += 1
+        return self.wall.popleft()
 
     def _receive(self, seat: int, from_back: bool) -> int | None:
         """拿一張牌；是花牌就亮出來並從牌尾補，直到拿到非花牌。

@@ -98,3 +98,36 @@ def test_match_runs_with_real_games_and_totals_zero_sum():
             env.step(agents[s].act(env.observe(s), env.legal_actions(s)))
         m.finish_hand(env.result)
     assert abs(sum(m.totals)) < 1e-6 and len(m.history) == 12
+
+
+def test_east_only_match_ends_after_four_dealers():
+    m = Match(rounds=1)
+    for _ in range(3):
+        m.finish_hand(fake([1], False))
+    assert not m.over
+    m.finish_hand(fake([1], False))
+    assert m.over and len(m.info(full=True)["history"]) == 4
+
+
+def test_wall_info_tracks_front_and_back_draws():
+    env = MahjongEnv()
+    for seed in range(20):
+        env.reset(seed=seed, dealer=seed % 4)
+        w = env.wall_info()
+        assert all(1 <= d <= 6 for d in w["dice"]) and w["open_stack"] == sum(w["dice"])
+        assert w["open_seat"] == (env.dealer + sum(w["dice"]) - 1) % 4
+        # 發完牌、莊家摸第 17 張：牌頭至少摸了 65 張，補花從牌尾補
+        assert w["front_taken"] == 65 and w["back_taken"] == len(sum((p.flowers for p in env.players), []))
+        assert w["front_taken"] + w["back_taken"] + len(env.wall) == 144
+
+
+def test_dice_do_not_change_the_deal():
+    """骰子在洗牌之後才擲，剩下的牌牆就是原本洗好的牌扣掉牌頭、牌尾拿走的。"""
+    import random
+    from core.tiles import build_wall
+    env = MahjongEnv()
+    env.reset(seed=2001)
+    wall = build_wall()
+    random.Random(2001).shuffle(wall)
+    w = env.wall_info()
+    assert list(env.wall) == wall[w["front_taken"]:144 - w["back_taken"]]

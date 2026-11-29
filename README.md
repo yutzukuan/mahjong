@@ -1,4 +1,4 @@
-# 台灣麻將出牌推薦系統（W3＋W2 補完：台數、MIGI、打一將）
+# 台灣麻將出牌推薦系統（W3＋W2 補完：台數、MIGI、打一將、牌墩）
 
 ## 安裝
 
@@ -44,7 +44,12 @@ MIGI 不另算門清或門清自摸，自摸照算 1 台。只等第五張（手
 **打一將**：一條連線就是一將，東、南、西、北四圈，每圈四家各當一次莊。
 - 莊家胡（一炮三響裡有莊家也算）或流局 → 連莊
 - 其他情況 → 下莊，莊家換下家；轉回起莊的人就換下一圈
-- 北風圈打完一將結束，按「下一局」會自動開新的一將
+- 北風圈打完一將結束，結算畫面按「看一將結算」：名次、每家胡／放槍／自摸次數、每一局的輸贏
+
+**牌墩**：桌子中央畫四道牌墩（各 18 墩），每局擲三顆骰子，點數從莊家開始逆時針數
+（莊家 1、下家 2、對家 3、上家 4、莊家 5…）決定在誰面前開門，再從那道牌墩右端數過點數那麼多墩開門，
+金色「門」標在開門的第一墩。順時針往下摸，補花、槓從開門處另一邊的牌尾補；
+金框是下一張要摸的那墩，顏色變淡的是最後 16 張留牌。骰子只影響牌墩怎麼畫，同一個 seed 發的牌不變。
 
 尚未實作：搶槓胡。
 
@@ -72,7 +77,7 @@ python -m sim.run --games 200 --noise 0 0 0.3 0.3   # 比較不同失誤率
 ## 確認環境正常
 
 ```bash
-pytest                                   # 75 個測試全過
+pytest                                   # 78 個測試全過
 python -m sim.run_random --games 1000    # 批次跑一千局
 python -m sim.run_random --games 1 --verbose   # 印出一局牌譜
 ```
@@ -94,6 +99,8 @@ npm run dev
 
 網址加 `?seed=數字` 會發出同一串牌（第 k 局用 seed + k），demo 時很好用。
 例如 http://localhost:5173/?seed=2001 第一局是莊家開局就能喊 MIGI 的牌（2624、3065 也是）。
+
+網址加 `?rounds=1` 一將只打東風圈（大約 4～8 局），demo 一將結算用；兩個可以一起用：`?seed=2001&rounds=1`。
 
 ## 只跑 server 並用終端機玩
 
@@ -117,7 +124,9 @@ python -m scripts.ws_client              # 終端機 2
    "hand": [0,0,3,...],          "last_drawn": 12,
    "hand_sizes": [17,16,16,16],  "discards": [[...],[...],[...],[...]],
    "flowers": [[...],...],       "melds": [[],[],[],[]],
-   "live_remaining": 42,         "turn": 7,  "dealer": 0,  "streak": 0,  "current": 0 },
+   "live_remaining": 42,         "turn": 7,  "dealer": 0,  "streak": 0,  "current": 0,
+   "wall_info": {"dice": [3, 5, 6], "open_seat": 1, "open_stack": 14,
+                 "front_taken": 80, "back_taken": 5, "reserved": 16} },
  "legal": [0, 2, 12, 41],
  "your_turn": true,
  "advice": {"kind": "discard", "action": 27, "explain": "打東和打八條都是一向聽，但…",
@@ -166,7 +175,9 @@ python -m scripts.ws_client              # 終端機 2
 {"type": "new_match"}    // 重開一將
 ```
 
-`game_over` 裡的 `match` 已經是下一局的莊家、圈風、連莊數，以及包含這局的累計輸贏。
+`game_over` 裡的 `match` 已經是下一局的莊家、圈風、連莊數，以及包含這局的累計輸贏；
+另外附 `history`（這一將每一局的莊家、結果、台數、輸贏），`over` 為 true 時就是一將結算的資料。
+連線網址可以加 `?seed=` 和 `?rounds=`（1～4，預設 4）。
 
 牌 id 對應名稱：`GET http://localhost:8000/api/tiles`
 

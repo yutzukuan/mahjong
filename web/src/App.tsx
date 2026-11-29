@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { AdvicePanel } from "./components/AdvicePanel";
 import { ClaimBar } from "./components/ClaimBar";
 import { GameOver } from "./components/GameOver";
+import { MatchOver } from "./components/MatchOver";
 import { Hand, arrangeHand } from "./components/Hand";
 import { Pond } from "./components/Pond";
 import { Seat } from "./components/Seat";
 import { SidePanel } from "./components/SidePanel";
 import { Tile } from "./components/Tile";
+import { WallRing } from "./components/WallRing";
 import {
   A_KONG_ADD,
   A_KONG_CLOSED,
@@ -33,6 +35,7 @@ export default function App() {
     sendAction, newGame, newMatch, reconnect,
   } = useMahjong();
   const [selected, setSelected] = useState<number | null>(null);
+  const [showMatch, setShowMatch] = useState(false); // 一將結算畫面
   const [mode, setMode] = useState<HintMode>(loadHintMode);
   const changeMode = (m: HintMode) => {
     setMode(m);
@@ -155,15 +158,16 @@ export default function App() {
             <div className="center">
               <Pond position="top" tiles={state.discards[TOP]} highlightLast={lastDiscardSeat === TOP} />
               <Pond position="left" tiles={state.discards[LEFT]} highlightLast={lastDiscardSeat === LEFT} />
-              <div className="center__info">
+              <WallRing wall={state.wall_info}>
                 <span className="center__round">{WINDS[state.round_wind - 27]}風圈</span>
                 <span>
                   {match ? `第 ${match.hand_no + 1} 局，` : ""}
                   {SEAT_LABEL[state.dealer]}當莊{state.streak > 0 ? ` 連 ${state.streak}` : ""}
                 </span>
-                <span>剩 {state.live_remaining} 張</span>
-                <span>第 {roundOf(state.turn)} 巡</span>
-              </div>
+                <span>
+                  剩 {state.live_remaining} 張，第 {roundOf(state.turn)} 巡
+                </span>
+              </WallRing>
               <Pond position="right" tiles={state.discards[RIGHT]} highlightLast={lastDiscardSeat === RIGHT} />
               <Pond position="bottom" tiles={state.discards[ME]} highlightLast={lastDiscardSeat === ME} />
             </div>
@@ -251,13 +255,23 @@ export default function App() {
         />
       </SidePanel>
 
-      {result && (
+      {result && !showMatch && (
         <GameOver
           result={result.result}
           state={result.state}
           next={result.next}
           onNewGame={newGame}
           onNewMatch={newMatch}
+          onShowMatch={() => setShowMatch(true)}
+        />
+      )}
+      {result && showMatch && (
+        <MatchOver
+          match={result.next}
+          onNewMatch={() => {
+            setShowMatch(false);
+            newGame(); // 一將已經結束，server 會開新的一將
+          }}
         />
       )}
 

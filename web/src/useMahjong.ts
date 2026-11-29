@@ -4,10 +4,17 @@ import type { Advice, Decision, GameEvent, GameResult, GameState, MatchInfo, Ser
 export type ConnStatus = "connecting" | "open" | "closed";
 
 const DEFAULT_URL = `ws://${window.location.hostname}:8000/ws`;
-// 網址加 ?seed=數字 可以重現同一副牌，例如 http://localhost:5173/?seed=2001
-const SEED = new URLSearchParams(window.location.search).get("seed");
+// 網址參數直接轉給 server：
+//   ?seed=2001   重現同一串牌
+//   ?rounds=1    一將只打東風圈（demo 用，預設 4 圈）
+const PAGE = new URLSearchParams(window.location.search);
+const WS_PARAMS = new URLSearchParams();
+for (const key of ["seed", "rounds"]) {
+  const v = PAGE.get(key);
+  if (v && /^\d+$/.test(v)) WS_PARAMS.set(key, v);
+}
 export const WS_URL: string =
-  (import.meta.env.VITE_WS_URL ?? DEFAULT_URL) + (SEED && /^\d+$/.test(SEED) ? `?seed=${SEED}` : "");
+  (import.meta.env.VITE_WS_URL ?? DEFAULT_URL) + (WS_PARAMS.toString() ? `?${WS_PARAMS}` : "");
 
 const MAX_EVENTS = 60;
 

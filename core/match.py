@@ -4,6 +4,7 @@
 - 莊家胡（含一炮三響裡有莊家）或流局 → 連莊，streak + 1，下一局莊家加「連 N 拉 N」2N 台。
 - 其他情況 → 下莊：莊家換下家，streak 歸 0。
 - 莊家轉回起莊的人 → 換下一圈（圈風 東 → 南 → 西 → 北）。北風圈打完 → 一將結束。
+  rounds 可以設成 1（只打東風圈）到 4（完整一將）。
 
 用法（server、批次模擬共用）：
     match = Match(seed=2001)
@@ -16,12 +17,13 @@ from __future__ import annotations
 
 from .tiles import EAST
 
-NORTH = EAST + 3
 NUM_SEATS = 4
 
 
 class Match:
-    def __init__(self, first_dealer: int = 0, seed: int | None = None):
+    def __init__(self, first_dealer: int = 0, seed: int | None = None, rounds: int = 4):
+        assert 1 <= rounds <= 4
+        self.rounds = rounds
         self.first_dealer = first_dealer
         self.seed = seed
         self.dealer = first_dealer
@@ -45,6 +47,8 @@ class Match:
         self.history.append({
             "hand_no": self.hand_no, "dealer": self.dealer, "round_wind": self.round_wind,
             "streak": self.streak, "winners": list(result["winners"]), "reason": result["reason"],
+            "loser": result.get("loser"), "winning_tile": result.get("winning_tile"),
+            "tai": [sc["total_tai"] for sc in result.get("scores", [])],  # 每個贏家的台（含自己的莊家台）
             "points": list(result["points"]),
         })
         self.hand_no += 1
@@ -54,19 +58,26 @@ class Match:
             self.streak = 0
             self.dealer = (self.dealer + 1) % NUM_SEATS
             if self.dealer == self.first_dealer:
-                if self.round_wind == NORTH:
+                if self.round_wind == EAST + self.rounds - 1:
                     self.over = True
                 else:
                     self.round_wind += 1
         return self.info()
 
-    def info(self) -> dict:
-        """前端顯示用：下一局（或目前這局）的莊家、圈風、連莊數，與累計輸贏。"""
-        return {
+    def info(self, full: bool = False) -> dict:
+        """前端顯示用：下一局（或目前這局）的莊家、圈風、連莊數，與累計輸贏。
+
+        full=True 再附上每一局的紀錄（一將結算用）。
+        """
+        out = {
             "hand_no": self.hand_no,
             "dealer": self.dealer,
             "round_wind": self.round_wind,
             "streak": self.streak,
             "totals": list(self.totals),
             "over": self.over,
+            "rounds": self.rounds,
         }
+        if full:
+            out["history"] = list(self.history)
+        return out

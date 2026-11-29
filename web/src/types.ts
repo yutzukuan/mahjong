@@ -23,6 +23,20 @@ export interface Score {
   payments: Payment[];
 }
 
+/** 一將裡一局的紀錄 */
+export interface HandRecord {
+  hand_no: number;
+  dealer: number;
+  round_wind: number;
+  streak: number;
+  winners: number[];
+  reason: GameResult["reason"];
+  loser: number | null;
+  winning_tile: number | null;
+  tai: number[]; // 每個贏家的台（含自己的莊家台）
+  points: number[];
+}
+
 /** 一將的進度：game_over 時已經是「下一局」的莊家、圈風、連莊數 */
 export interface MatchInfo {
   hand_no: number;
@@ -31,6 +45,18 @@ export interface MatchInfo {
   streak: number;
   totals: number[];
   over: boolean;
+  rounds: number; // 一將打幾圈，4 是完整一將
+  history?: HandRecord[]; // 只有 game_over 會附
+}
+
+/** 牌墩：骰子決定在誰面前開門，牌頭、牌尾各被拿走幾張 */
+export interface WallInfo {
+  dice: number[];
+  open_seat: number;
+  open_stack: number; // 從那道牌墩右端（以主人看）數過幾墩開門
+  front_taken: number;
+  back_taken: number;
+  reserved: number; // 最後幾張不摸（留牌）
 }
 
 export interface GameResult {
@@ -59,6 +85,7 @@ export interface GameState {
   wall_remaining: number;
   live_remaining: number;
   discard_count: number;
+  wall_info: WallInfo;
   migi: boolean[]; // 誰已經喊了 MIGI
   migi_pending: boolean; // 你按了 MIGI、還沒打牌
   hand: number[];

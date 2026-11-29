@@ -101,13 +101,14 @@ async def run_game(ws: WebSocket, env: MahjongEnv, bots: dict, match: Match) -> 
         "type": "game_over",
         "result": env.result,
         "state": env.observe(HUMAN_SEAT, reveal_all=True),
-        "match": match.finish_hand(env.result),  # 已經算好下一局的莊家
+        "match": {**match.finish_hand(env.result), "history": match.history},  # 已經算好下一局的莊家
     })
 
 
 @app.websocket("/ws")
-async def ws_game(ws: WebSocket, seed: int | None = None):
+async def ws_game(ws: WebSocket, seed: int | None = None, rounds: int = 4):
     """seed：指定牌局種子，第 k 局用 seed + k，同一個數字發出同一串牌（demo、除錯用）。
+    rounds：一將打幾圈，4 是東南西北完整一將，1 是只打東風圈（demo 用）。
 
     局與局之間：送 {type: "new_game"} 打下一局（一將結束的話自動開新的一將），
     送 {type: "new_match"} 直接重開一將。
@@ -115,7 +116,8 @@ async def ws_game(ws: WebSocket, seed: int | None = None):
     await ws.accept()
     env = MahjongEnv()
     bots = make_bots()
-    match = Match(seed=seed)
+    rounds = min(4, max(1, rounds))
+    match = Match(seed=seed, rounds=rounds)
     try:
         while True:
             await run_game(ws, env, bots, match)
@@ -123,10 +125,10 @@ async def ws_game(ws: WebSocket, seed: int | None = None):
                 msg = await ws.receive_json()
                 if msg.get("type") == "new_game":
                     if match.over:
-                        match = Match(seed=seed)
+                        match = Match(seed=seed, rounds=rounds)
                     break
                 if msg.get("type") == "new_match":
-                    match = Match(seed=seed)
+                    match = Match(seed=seed, rounds=rounds)
                     break
                 await ws.send_json({"type": "error", "message": "這局已結束，送 {type: 'new_game'} 打下一局"})
     except WebSocketDisconnect:

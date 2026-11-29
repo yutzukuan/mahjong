@@ -10,6 +10,7 @@ interface Props {
   next: MatchInfo; // 已經算好的下一局
   onNewGame: () => void;
   onNewMatch: () => void;
+  onShowMatch: () => void; // 一將打完時看一將結算
 }
 
 const BASE_POINTS = 3; // 與 core/scoring.py 的 BASE_POINTS 相同
@@ -24,7 +25,7 @@ function payText(p: Payment) {
 }
 
 function nextText(result: GameResult, next: MatchInfo, roundBefore: number) {
-  if (next.over) return "北風圈打完，這一將結束";
+  if (next.over) return "這一將打完了";
   const who = SEAT_LABEL[next.dealer];
   const round = `${WINDS[next.round_wind - 27]}風圈`;
   if (result.dealer_continues) {
@@ -36,7 +37,7 @@ function nextText(result: GameResult, next: MatchInfo, roundBefore: number) {
   return `下莊，下一局${who}當莊${roundChanged ? `，進入${round}` : ""}`;
 }
 
-export function GameOver({ result, state, next, onNewGame, onNewMatch }: Props) {
+export function GameOver({ result, state, next, onNewGame, onNewMatch, onShowMatch }: Props) {
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => btn.current?.focus(), []);
   const winners = new Set(result.winners);
@@ -106,8 +107,8 @@ export function GameOver({ result, state, next, onNewGame, onNewMatch }: Props) 
         </p>
 
         <div className="result__actions">
-          <button ref={btn} type="button" className="btn btn--primary" onClick={onNewGame}>
-            {next.over ? "再打一將" : "下一局"}
+          <button ref={btn} type="button" className="btn btn--primary" onClick={next.over ? onShowMatch : onNewGame}>
+            {next.over ? "看一將結算" : "下一局"}
           </button>
           {!next.over && (
             <button type="button" className="btn btn--plain" onClick={onNewMatch}>
