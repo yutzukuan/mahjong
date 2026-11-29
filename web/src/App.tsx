@@ -25,28 +25,45 @@ import { type HintMode, loadHintMode, saveHintMode } from "./hint";
 import { WS_URL, useMahjong } from "./useMahjong";
 
 const ME = 0;
+const ROLL_MS = 1200; // 骰子滾
+const OPEN_MS = 1600; // 顯示點數、開門處
+const DEAL_STEPS = 5; // 4 輪各 4 張，最後一輪莊家補第 17 張
+const DEAL_STEP_MS = 320;
 const RIGHT = 1;
 const TOP = 2;
 const LEFT = 3;
 
 export default function App() {
   const {
-    status, state, legal, yourTurn, events, result, error, advice, decisions, match, dealSerial,
-    sendAction, newGame, newMatch, reconnect,
+    status, state, legal, yourTurn: serverTurn, events: allEvents, result, error, advice: serverAdvice,
+    decisions, match, dealSerial, sendAction, newGame, newMatch, reconnect,
   } = useMahjong();
 
-  // 每局開始先播擲骰：rolling 1.2 秒 → 顯示點數和開門處 1.6 秒 → 平常
+  // 每局開始：擲骰 1.2 秒 → 顯示點數、標出開門處 1.6 秒 → 從牌墩發牌（每人 4 張 × 4 輪，莊家再補 1 張）→ 開打
+  // server 每局開始會等 MAHJONG_DICE_DELAY 秒，bot 才動
   const [dicePhase, setDicePhase] = useState<DicePhase>("idle");
+  const [dealStep, setDealStep] = useState(DEAL_STEPS); // 發牌發到第幾輪，DEAL_STEPS 是發完
   useEffect(() => {
     if (!dealSerial) return;
     setDicePhase("rolling");
-    const t1 = window.setTimeout(() => setDicePhase("open"), 1200);
-    const t2 = window.setTimeout(() => setDicePhase("idle"), 2800);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
+    setDealStep(0);
+    const timers = [
+      window.setTimeout(() => setDicePhase("open"), ROLL_MS),
+      window.setTimeout(() => setDicePhase("dealing"), ROLL_MS + OPEN_MS),
+      ...Array.from({ length: DEAL_STEPS }, (_, k) =>
+        window.setTimeout(() => setDealStep(k + 1), ROLL_MS + OPEN_MS + (k + 1) * DEAL_STEP_MS),
+      ),
+      window.setTimeout(() => setDicePhase("idle"), ROLL_MS + OPEN_MS + DEAL_STEPS * DEAL_STEP_MS + 150),
+    ];
+    return () => timers.forEach((t) => window.clearTimeout(t));
   }, [dealSerial]);
+  const starting = dicePhase !== "idle";
+  // 開局動畫播完之前不能動作、不顯示建議和紀錄（紀錄裡有補花，會先洩漏手牌）
+  const yourTurn = serverTurn && !starting;
+  const advice = starting ? null : serverAdvice;
+  const events = starting ? [] : allEvents;
+  /** 發牌動畫中每人手上有幾張：每輪 4 張，最後一輪補齊（莊家第 17 張） */
+  const dealt = (full: number) => (dicePhase === "idle" ? full : dealStep >= DEAL_STEPS ? full : Math.min(full, dealStep * 4));
   const [selected, setSelected] = useState<number | null>(null);
   const [showMatch, setShowMatch] = useState(false); // 一將結算畫面
   const [mode, setMode] = useState<HintMode>(loadHintMode);
@@ -64,7 +81,8 @@ export default function App() {
     return m;
   }, [showHint, advice]);
 
-  const slots = useMemo(() => (state ? arrangeHand(state.hand, state.last_drawn) : []), [state]);
+  const allSlots = useMemo(() => (state ? arrangeHand(state.hand, state.last_drawn) : []), [state]);
+  const slots = starting ? allSlots.slice(0, dealt(allSlots.length)) : allSlots;
   const legalSet = useMemo(() => new Set(legal), [legal]);
   const playable = useMemo(
     () => slots.map((s, i) => (yourTurn && legalSet.has(s.tile) ? i : -1)).filter((i) => i >= 0),
@@ -133,7 +151,10 @@ export default function App() {
 
   let statusLine = "";
   if (state) {
-    if (state.phase === "end") statusLine = "本局結束";
+    if (dicePhase === "rolling") statusLine = `${SEAT_LABEL[state.dealer]}當莊，擲骰子`;
+    else if (dicePhase === "open") statusLine = `在${SEAT_LABEL[state.wall_info.open_seat]}面前開門`;
+    else if (dicePhase === "dealing") statusLine = "發牌中…";
+    else if (state.phase === "end") statusLine = "本局結束";
     else if (responding && state.migi[ME]) statusLine = "已喊 MIGI，這張胡得了，一定要胡";
     else if (responding) statusLine = "要吃碰槓胡嗎？不要的話按「過」或 Esc";
     else if (yourTurn && state.migi_pending) statusLine = "選一張打出，打完就算喊 MIGI（只有打了會聽牌的牌能打）";
@@ -154,8 +175,8 @@ export default function App() {
       streak: state.streak,
       isTurn: state.current === seat,
       migi: state.migi[seat],
-      handSize: state.hand_sizes[seat],
-      flowers: state.flowers[seat],
+      handSize: dealt(state.hand_sizes[seat]),
+      flowers: starting ? [] : state.flowers[seat],
       melds: state.melds[seat],
       revealed: state.all_hands ? state.all_hands[seat] : null,
     };
@@ -174,6 +195,13 @@ export default function App() {
                 wall={state.wall_info}
                 dealer={state.dealer}
                 phase={dicePhase}
+                dealtTiles={
+                  dicePhase === "idle" || (dicePhase === "dealing" && dealStep >= DEAL_STEPS)
+                    ? null
+                    : dicePhase === "dealing"
+                      ? dealStep * 16
+                      : 0
+                }
                 ponds={{
                   top: <Pond position="top" tiles={state.discards[TOP]} highlightLast={lastDiscardSeat === TOP} />,
                   left: <Pond position="left" tiles={state.discards[LEFT]} highlightLast={lastDiscardSeat === LEFT} />,
@@ -214,7 +242,7 @@ export default function App() {
                   {statusLine}
                 </span>
                 <span className="self__extras">
-                  {state.flowers[ME].map((f) => (
+                  {(starting ? [] : state.flowers[ME]).map((f) => (
                     <Tile key={f} id={f} size="sm" />
                   ))}
                 </span>

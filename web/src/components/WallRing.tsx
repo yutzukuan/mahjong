@@ -56,20 +56,26 @@ const LAYOUT: { seat: number; side: Side; reverse: boolean }[] = [
   { seat: 0, side: "bottom", reverse: true },
 ];
 
-/** 開局動畫的階段：rolling 骰子在滾、open 顯示點數並標出開門處、idle 平常 */
-export type DicePhase = "idle" | "rolling" | "open";
+/** 開局動畫的階段：rolling 骰子在滾、open 顯示點數並標出開門處、dealing 發牌、idle 平常 */
+export type DicePhase = "idle" | "rolling" | "open" | "dealing";
 
 interface Props {
   wall: WallInfo;
   dealer: number;
   phase: DicePhase;
+  dealtTiles: number | null; // 發牌動畫中已從牌頭拿走幾張；null 表示照實際狀態
   info: ReactNode; // 平常中間顯示的牌局資訊
   ponds: Record<Side, ReactNode>;
 }
 
-export function WallRing({ wall, dealer, phase, info, ponds }: Props) {
-  // 擲骰時牌還沒發，牌墩是滿的
-  const shown = phase === "idle" ? wall : { ...wall, front_taken: 0, back_taken: 0 };
+export function WallRing({ wall, dealer, phase, dealtTiles, info, ponds }: Props) {
+  // 擲骰時牌還沒發，牌墩是滿的；發牌時照進度從牌頭拿走（補花的牌尾最後才拿）
+  const shown =
+    phase === "idle"
+      ? wall
+      : dealtTiles === null
+        ? wall
+        : { ...wall, front_taken: Math.min(wall.front_taken, dealtTiles), back_taken: 0 };
   const sides = buildWall(shown);
   const total = wall.dice.reduce((a, b) => a + b, 0);
   const left = TILES - wall.front_taken - wall.back_taken;
@@ -94,8 +100,8 @@ export function WallRing({ wall, dealer, phase, info, ponds }: Props) {
                 className={[
                   "stack",
                   `stack--${st.n}`,
-                  st.reserved && phase === "idle" ? "is-reserved" : "",
-                  st.head && phase === "idle" ? "is-head" : "",
+                  st.reserved && phase !== "rolling" ? "is-reserved" : "",
+                  st.head && (phase === "idle" || phase === "dealing") ? "is-head" : "",
                   st.open ? "is-open" : "",
                 ]
                   .filter(Boolean)
@@ -134,6 +140,12 @@ export function WallRing({ wall, dealer, phase, info, ponds }: Props) {
                 → <b>{SEAT_LABEL[wall.open_seat]}</b>面前開門
               </span>
               <span>{SEAT_LABEL[wall.open_seat]}是東風（門風）</span>
+            </>
+          )}
+          {phase === "dealing" && (
+            <>
+              <span className="center__dealer">發牌中</span>
+              <span>從「門」開始拿牌</span>
             </>
           )}
           {phase === "idle" && info}
