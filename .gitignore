@@ -4,3 +4,6 @@ __pycache__/
 web/node_modules/
 web/dist/
 .DS_Store
+
+# DRL 訓練輸出（模型、資料很大，不進 git）
+runs/

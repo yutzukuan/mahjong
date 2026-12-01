@@ -76,17 +76,22 @@ def _group_options(c: tuple, honor: bool) -> tuple[Option, ...]:
     return _pareto(out)
 
 
+@lru_cache(maxsize=None)
+def _combine(acc: tuple[Option, ...], g: tuple[Option, ...], n: int) -> tuple[Option, ...]:
+    """把兩組的 (m, t, h) 加起來再留 Pareto 前緣。組合種類不多，記起來重複用（DRL 訓練時快很多）。"""
+    return _pareto(
+        (min(m1 + m2, n), min(t1 + t2, n), h1 + h2)
+        for m1, t1, h1 in acc
+        for m2, t2, h2 in g
+        if h1 + h2 <= 1
+    )
+
+
 @lru_cache(maxsize=200_000)
 def _shanten_cached(counts: tuple, n: int) -> int:
     acc: tuple[Option, ...] = ((0, 0, 0),)
     for lo, hi, honor in _GROUPS:
-        g = _group_options(counts[lo:hi], honor)
-        acc = _pareto(
-            (min(m1 + m2, n), min(t1 + t2, n), h1 + h2)
-            for m1, t1, h1 in acc
-            for m2, t2, h2 in g
-            if h1 + h2 <= 1
-        )
+        acc = _combine(acc, _group_options(counts[lo:hi], honor), n)
     return min(2 * n - 2 * m - min(t, n - m) - h for m, t, h in acc)
 
 

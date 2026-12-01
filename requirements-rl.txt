@@ -1,0 +1,4 @@
+# DRL（方向 A）額外需要的套件：pip install -r requirements-rl.txt
+gymnasium>=1.0
+sb3-contrib>=2.3
+torch>=2.2

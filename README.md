@@ -82,10 +82,62 @@ python -m sim.run --games 200                       # 四家都不失誤
 python -m sim.run --games 200 --noise 0 0 0.3 0.3   # 比較不同失誤率
 ```
 
+## W4 方向 A：DRL agent（`rl/`）
+
+| 檔案 | 用途 |
+|---|---|
+| `rl/obs.py` | 把 `observe()` 編成 687 維向量：手牌、副露、牌河、剩餘張數、牌效（向聽／進張）、出牌建議、場況 |
+| `rl/gym_env.py` | Gymnasium 環境：agent 坐 0 號，三家規則型 bot；能胡自動胡；reward = 點數 / 10 + 向聽 shaping |
+| `rl/pretrain.py` | 第一階段：模仿規則型 bot（behavior cloning），對應 Suphx 先監督學習再 RL |
+| `rl/train.py` | 第二階段：MaskablePPO，非法動作遮掉；輸出模型和 `progress.csv` |
+| `rl/evaluate.py` | 同一副牌讓 DRL 和規則型 bot 各打一次，比胡牌率、放槍率、平均點數 |
+| `rl/agent.py` | `DRLAgent`：跟 bot 一樣的 `act(obs, mask)`，另外有 `probs()` 給解釋用 |
+
+觀察向量裡放了出牌建議，agent 一開始就會照建議打，PPO 要學的是什麼時候不照建議打比較好（例如防守）。
+從零開始的 PPO 幾千局都胡不了牌，所以一定要先做第一階段。
+
+```bash
+pip install -r requirements-rl.txt
+python -m rl.pretrain --games 5000                        # 約 5～10 分鐘，跟規則型 bot 打得一模一樣
+python -m rl.train --init runs/bc.zip --steps 1000000 --envs 8   # --envs 設成 CPU 核心數
+python -m rl.evaluate --model runs/ppo/latest.zip --games 500
+```
+
+訓練中途可以 Ctrl+C，`runs/ppo/latest.zip` 每 5 萬步存一次，用 `--resume runs/ppo/latest.zip` 接著練。
+
+逼 agent 學防守的實驗：對手不失誤、放槍多扣分、提高 entropy，存到另一個資料夾比較：
+
+```bash
+python -m rl.train --init runs/bc.zip --steps 1000000 --envs 8 \
+    --noise 0 0 0 --deal-in-penalty 0.5 --ent 0.01 --out runs/ppo_def
+python -m rl.evaluate --model runs/ppo_def/latest.zip --games 500 --noise 0 0 0 --diff 5
+```
+
+`--diff 5` 會印出 5 個 DRL 沒照牌效建議打的例子（手牌、建議、DRL 選的牌與機率、場況），之後做解釋用。
+
+### 危險度模型（學防守）
+
+模擬器裡看得到三家真實手牌，所以每次出牌都能算出「34 種牌各自打出去會不會被胡」，拿來做監督學習：
+
+| 檔案 | 用途 |
+|---|---|
+| `rl/danger.py` | 收集資料並訓練危險度模型，輸出每種牌的放槍機率 |
+| `agents/defense_agent.py` | 牌效建議 + 危險度：建議的牌太危險時換一張 |
+| `rl/defense_check.py` | 同一批局面比較「打出去當下會不會放槍」，以及完美防守的上限 |
+
+```bash
+python -m rl.danger --games 20000                                   # 資料越多越好
+python -m rl.defense_check --danger runs/danger.pt --games 300 --upper-bound 500
+python -m rl.evaluate --agent defense --danger runs/danger.pt --games 2000 --noise 0 0 0
+# 危險度也可以當 DRL 的輸入（pretrain / train / evaluate 都要給同一個 --danger）
+python -m rl.pretrain --games 5000 --danger runs/danger.pt --data runs/bc_data_danger.npz --out runs/bc_danger.zip
+python -m rl.train --init runs/bc_danger.zip --danger runs/danger.pt --steps 1000000 --envs 8 --noise 0 0 0 --out runs/ppo_danger
+```
+
 ## 確認環境正常
 
 ```bash
-pytest                                   # 82 個測試全過
+pytest                                   # 84 個測試全過（沒裝 DRL 套件時 82 個，2 個跳過）
 python -m sim.run_random --games 1000    # 批次跑一千局
 python -m sim.run_random --games 1 --verbose   # 印出一局牌譜
 ```
